@@ -56,6 +56,12 @@ func _ready() -> void:
 		["16_final_e", Vector2i(33, 25), -90.0, -24.0],
 		["17_final_f", Vector2i(36, 30), 90.0, -8.0],
 		["18_riddle", Vector2i(25, 30), 90.0, -8.0],
+		["24_hall_south", Vector2i(8, 19), 180.0, -10.0],
+		["25_hall_west", Vector2i(6, 21), 90.0, -10.0],
+		["26_forge", Vector2i(20, 18), 160.0, -12.0],
+		["27_elements_south", Vector2i(36, 30), 180.0, -12.0],
+		["28_side_room", Vector2i(36, 20), 0.0, -10.0],
+		["29_workshop_south", Vector2i(4, 30), 180.0, -14.0],
 	]
 	for v in views:
 		await _view(v[0], v[1], v[2], v[3])

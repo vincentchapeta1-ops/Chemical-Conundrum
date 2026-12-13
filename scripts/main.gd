@@ -387,7 +387,7 @@ func make_chalk(c: Vector2i) -> void:
 	if not level.is_floor(c.x, c.y):
 		return
 	var o: String = level.objects[c.y][c.x]
-	if not o in [".", "k", "U", "H", "N", "P"]:
+	if level.decor_cells.has(c) or not o in [".", "k", "U", "W", "H", "N", "P"]:
 		ui.show_toast("Something is in the way. Throw the chalk potion onto an empty patch of floor.")
 		return
 	var base := level.height(c.x, c.y)

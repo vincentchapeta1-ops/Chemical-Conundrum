@@ -18,25 +18,85 @@ const CEILING := "retro/wood-floor"
 const S := 2.0                 # Retro and Town kit pieces are 1 unit = 1 cell
 const FURNITURE_S := 2.3       # the Furniture Kit is smaller
 
-## char -> [model, scale, against a wall?, solid?, look (optional)]
+## char -> [model, scale, against a wall?, solid?, look, things on top (optional)]
+## "flask" on top means a little potion bottle.
 const DECOR := {
 	"K": ["furniture/bookcaseClosedWide", FURNITURE_S, true, true],
-	"T": ["furniture/tableCloth", FURNITURE_S, true, true],
-	"S": ["furniture/sideTableDrawers", FURNITURE_S, true, true],
+	"T": ["furniture/tableCloth", FURNITURE_S, true, true, "", ["flask", "furniture/books", "flask", "flask"]],
+	"S": ["furniture/sideTableDrawers", FURNITURE_S, true, true, "", ["furniture/books", "flask"]],
 	"J": ["furniture/bedSingle", FURNITURE_S, true, true],
 	"G": ["furniture/pottedPlant", FURNITURE_S, true, true],
 	"U": ["furniture/rugRound", FURNITURE_S, false, false],
+	"W": ["furniture/rugRectangle", FURNITURE_S, false, false],
 	"R": ["retro/barrels", 2.6, true, true],
 	"C": ["retro/detail-crate", 3.2, true, true],
 	"A": ["town/stall-red", 1.7, true, true],
-	"Y": ["town/cart", 2.2, true, true],
+	"Y": ["town/cart", 2.2, true, true, "wood"],
 	"O": ["town/rock-large", 1.4, false, true, "rock"],
 	"Z": ["town/rock-wide", 1.2, true, true, "rock"],
 }
 
+## Extra furniture each room gets along its walls, placed only where it cannot
+## block a way through or help anyone skip a puzzle.
+## [model, scale, things standing on top, loose (slid and turned a little)?, look]
+const DRESSING := {
+	"Alchemist's Workshop": [
+		["furniture/bookcaseClosed", FURNITURE_S, [], false],
+		["furniture/bookcaseClosedDoors", FURNITURE_S, [], false],
+		["furniture/bookcaseOpenLow", FURNITURE_S, ["flask", "furniture/books", "furniture/plantSmall2"], false],
+		["furniture/table", FURNITURE_S, ["furniture/books", "flask", "flask", "furniture/plantSmall1"], false],
+		["furniture/sideTable", FURNITURE_S, ["flask", "furniture/books"], false],
+		["furniture/coatRackStanding", FURNITURE_S, [], true],
+		["retro/detail-crate", 3.2, [], true],
+	],
+	"Great Hall": [
+		["furniture/bench", FURNITURE_S, [], false],
+		["furniture/tableCross", FURNITURE_S, ["furniture/books", "flask", "furniture/plantSmall3"], false],
+		["furniture/bookcaseOpenLow", FURNITURE_S, ["furniture/books", "furniture/books"], false],
+		["retro/barrels", 2.6, [], true],
+		["retro/detail-barrel", 3.2, [], true],
+		["retro/detail-crate", 3.2, ["retro/detail-crate-small"], true],
+	],
+	"Forge": [
+		["retro/detail-crate", 3.2, ["retro/detail-crate-small"], true],
+		["retro/detail-crate-ropes", 3.2, [], true],
+		["retro/barrels", 2.6, [], true],
+		["retro/detail-barrel", 3.2, [], true],
+		["town/wheel", 2.2, [], true, "wood"],
+	],
+	"Frozen Cistern": [
+		["retro/barrels", 2.6, [], true],
+		["retro/detail-barrel", 3.2, [], true],
+		["retro/detail-crate-ropes", 3.2, [], true],
+	],
+	"Chalk Quarry": [
+		["retro/detail-crate", 3.2, ["retro/detail-crate-small"], true],
+		["retro/detail-crate-small", 3.2, [], true],
+		["town/rock-small", 1.0, [], true, "rock"],
+		["town/wheel", 2.2, [], true, "wood"],
+		["retro/barrels", 2.6, [], true],
+	],
+	"Hall of Elements": [
+		["furniture/bench", FURNITURE_S, [], false],
+		["furniture/bookcaseClosed", FURNITURE_S, [], false],
+		["furniture/bookcaseOpenLow", FURNITURE_S, ["furniture/books", "furniture/plantSmall1"], false],
+		["retro/barrels", 2.6, [], true],
+		["retro/detail-barrel", 3.2, [], true],
+		["retro/detail-crate-ropes", 3.2, [], true],
+	],
+}
+const DRESS_CHANCE := 0.55
+const FLASK_COLORS := [Color(0.3, 0.8, 1.0), Color(1.0, 0.45, 0.2), Color(0.5, 1.0, 0.4),
+	Color(0.85, 0.4, 1.0), Color(1.0, 0.9, 0.3)]
+## Rooms that get banners between their torches.
+const BANNER_ROOMS := ["Great Hall", "Forge", "Hall of Elements", "Frozen Cistern"]
+
 const NEIGHBORS_8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const NEIGHBORS_4 := [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]
+## The 8 cells around a cell, in order around the circle.
+const RING := [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1),
+	Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1)]
 
 var terrain: Array[String] = LevelData.TERRAIN
 var objects: Array[String] = LevelData.OBJECTS
@@ -44,6 +104,7 @@ var rows := 0
 var cols := 0
 var _batch := Models.Batch.new()
 var _body: StaticBody3D
+var decor_cells := {}          # Vector2i -> true: cells with solid furniture
 
 
 func build() -> void:
@@ -54,6 +115,7 @@ func build() -> void:
 	add_child(_body)
 	_batch.looks["deep"] = Models.textured("cobblestone", Color(0.3, 0.3, 0.36))
 	_batch.looks["rock"] = Models.mat(Color(0.56, 0.54, 0.52))
+	_batch.looks["wood"] = Models.textured("planks", Color(0.8, 0.62, 0.48))
 	_build_collision()
 	_build_floors()
 	_build_blocks()
@@ -102,7 +164,10 @@ func cell_at(p: Vector3) -> Vector2i:
 
 
 func room_at(p: Vector3) -> String:
-	var c := cell_at(p)
+	return room_of(cell_at(p))
+
+
+func room_of(c: Vector2i) -> String:
 	for room in LevelData.ROOMS:
 		if (room[1] as Rect2i).has_point(c):
 			return room[0]
@@ -316,16 +381,25 @@ func _build_ceiling() -> void:
 
 
 func _build_decor() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
 	for r in rows:
 		for c in cols:
 			var o := objects[r][c]
 			if DECOR.has(o):
-				_place_decor(DECOR[o], c, r)
+				var info: Array = DECOR[o]
+				var xf := _place_decor(info, c, r)
+				var tops: Array = info[5] if info.size() > 5 else []
+				var size := Models.aabb(info[0]).size * float(info[1])
+				for i in tops.size():
+					_put_on_top(tops[i], float(info[1]), xf, size, i, tops.size(), rng)
 			elif o == "N":
 				_banner(c, r)
 			elif o == "H":
 				_hanging_lamp(cell_pos(c, r))
-	# Torches along the walls: on every few wall faces next to a ground-level floor.
+	_dress_rooms()
+	# Torches along the walls: on every few wall faces next to a ground-level
+	# floor, and banners between them in the big halls.
 	var n := 0
 	for r in rows:
 		for c in cols:
@@ -338,6 +412,90 @@ func _build_decor() -> void:
 				if n % 6 == 0:
 					var edge := cell_pos(c, r) + Vector3(d.x, 0, d.y) * (CELL / 2.0 - 0.12)
 					_torch(edge + Vector3(0, 2.6, 0), d)
+				elif n % 6 == 3 and room_of(Vector2i(c, r)) in BANNER_ROOMS and not _near_doorway(c, r):
+					_banner(c, r, d)
+
+
+## Furniture along the walls (see DRESSING). Row by row, so each piece already
+## placed counts as an obstacle when the next one checks that the way is clear.
+func _dress_rooms() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1789
+	for r in rows:
+		for c in cols:
+			var props: Array = DRESSING.get(room_of(Vector2i(c, r)), [])
+			if props.is_empty() or not _can_dress(c, r) or rng.randf() > DRESS_CHANCE:
+				continue
+			var info: Array = props[rng.randi() % props.size()]
+			var size := Models.aabb(info[0]).size * float(info[1])
+			var slide := 0.0
+			var turn := 0.0
+			if info[3]:
+				slide = rng.randf_range(-1.0, 1.0) * maxf(0.0, CELL / 2.0 - size.x / 2.0 - 0.1)
+				turn = rng.randf_range(-0.3, 0.3)
+			var piece := [info[0], info[1], true, true, info[4] if info.size() > 4 else ""]
+			var xf := _place_decor(piece, c, r, slide, turn)
+			var tops: Array = info[2]
+			for i in tops.size():
+				_put_on_top(tops[i], float(info[1]), xf, size, i, tops.size(), rng)
+
+
+## A free wall-side cell in a room, away from doorways, chasms, water, ledges
+## (a bookcase must not become a step up) and anything a puzzle uses.
+func _can_dress(c: int, r: int) -> bool:
+	if ch(c, r) != "." or objects[r][c] != "." or _in_dark_room(c, r) or decor_cells.has(Vector2i(c, r)):
+		return false
+	if wall_side(c, r) == Vector2i.ZERO:
+		return false
+	for dr in range(-4, 5):
+		for dc in range(-4, 5):
+			var t := ch(c + dc, r + dr)
+			if t in ["=", "^", ";", "_"]:
+				return false
+			if maxi(absi(dc), absi(dr)) > 1:
+				continue
+			if t != "." and t != "#":
+				return false
+			var o: String = objects[r + dr][c + dc] if t == "." else "."
+			if not (o == "." or o == "N" or o == "H" or DECOR.has(o)):
+				return false
+	# The free cells around this one must stay joined up without it, so the
+	# piece never cuts a corridor or closes a turn.
+	var runs := 0
+	for i in RING.size():
+		var a: Vector2i = RING[i]
+		var b: Vector2i = RING[i - 1]
+		if _walkable(c + a.x, r + a.y) and not _walkable(c + b.x, r + b.y):
+			runs += 1
+	return runs == 1
+
+
+func _walkable(c: int, r: int) -> bool:
+	return ch(c, r) == "." and not decor_cells.has(Vector2i(c, r))
+
+
+func _near_doorway(c: int, r: int) -> bool:
+	for d in NEIGHBORS_8:
+		if ch(c + d.x, r + d.y) in [",", ";"]:
+			return true
+	return false
+
+
+## Books, plants or a small crate on top of a piece of furniture. Slot i of n
+## along the piece's width.
+func _put_on_top(model: String, sc: float, base: Transform3D, size: Vector3, i: int, n: int, rng: RandomNumberGenerator) -> void:
+	var w := size.x / n
+	var x := -size.x / 2.0 + w * (i + 0.5) + rng.randf_range(-0.1, 0.1) * w
+	var z := rng.randf_range(-0.2, 0.2) * size.z
+	var xf := base * Transform3D(Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)), Vector3(x, size.y, z))
+	if model == "flask":
+		var bottle := Models.flask(FLASK_COLORS[rng.randi() % FLASK_COLORS.size()], 0.6)
+		bottle.transform = xf.scaled_local(Vector3.ONE * 0.7)
+		add_child(bottle)
+		return
+	var box := Models.aabb(model)
+	var centre := box.get_center() * sc
+	_batch.add(model, xf * Transform3D(Basis.from_scale(Vector3.ONE * sc), -Vector3(centre.x, box.position.y * sc, centre.z)))
 
 
 func _in_dark_room(c: int, r: int) -> bool:
@@ -347,7 +505,9 @@ func _in_dark_room(c: int, r: int) -> bool:
 	return false
 
 
-func _place_decor(info: Array, c: int, r: int) -> void:
+## Places one DECOR or DRESSING piece in a cell and returns where its base
+## centre ended up (facing away from the wall). `slide` moves it along the wall.
+func _place_decor(info: Array, c: int, r: int, slide := 0.0, turn := 0.0) -> Transform3D:
 	var model: String = info[0]
 	var sc: float = info[1]
 	var box := Models.aabb(model)
@@ -358,21 +518,25 @@ func _place_decor(info: Array, c: int, r: int) -> void:
 	if d != Vector2i.ZERO:
 		yaw = atan2(-float(d.x), -float(d.y))   # front (+Z) faces away from the wall
 		pos += Vector3(d.x, 0, d.y) * (CELL / 2.0 - size.z / 2.0 - 0.08)
-	var xf := Transform3D(Basis(Vector3.UP, yaw), pos)
+		pos += Vector3(-d.y, 0, d.x) * slide
+	var xf := Transform3D(Basis(Vector3.UP, yaw + turn), pos)
 	var centre := box.get_center() * sc
 	var look: String = info[4] if info.size() > 4 else ""
 	_batch.add(model, xf * Transform3D(Basis.from_scale(Vector3.ONE * sc), -Vector3(centre.x, box.position.y * sc, centre.z)), look)
 	if info[3]:
+		decor_cells[Vector2i(c, r)] = true
 		var cs := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(minf(size.x, CELL), size.y, minf(size.z, CELL))
 		cs.shape = shape
 		cs.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, size.y / 2.0, 0))
 		_body.add_child(cs)
+	return xf
 
 
-func _banner(c: int, r: int) -> void:
-	var d := wall_side(c, r)
+func _banner(c: int, r: int, d := Vector2i.ZERO) -> void:
+	if d == Vector2i.ZERO:
+		d = wall_side(c, r)
 	if d == Vector2i.ZERO:
 		return
 	# Town kit banners hang on the +X side of their origin; turn +X toward the wall.

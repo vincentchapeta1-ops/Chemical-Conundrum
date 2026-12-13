@@ -83,7 +83,7 @@ static func _furniture_mat(part: String) -> Material:
 			m.uv1_triplanar = true
 			m.uv1_scale = Vector3.ONE * 1.6
 		"carpet":
-			m = mat(Color(0.55, 0.13, 0.16))
+			m = mat(Color(0.45, 0.1, 0.13))
 			m.roughness = 1.0
 		"carpetWhite":
 			m = mat(Color(0.86, 0.82, 0.72))

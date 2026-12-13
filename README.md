@@ -79,6 +79,8 @@ All chemistry content (substances, potions, reactions, questions, riddles and th
 
 The castle layout is text in **`scripts/level_data.gd`**: one character per 2 m × 2 m cell, with a legend at the top of the file.
 
+On top of the furniture drawn in that map, every room gets extra props along its walls (bookcases, tables with potion bottles, barrels, crates). The list for each room is `DRESSING` in **`scripts/level.gd`**. The props are placed automatically and never go next to doorways, chasms, water or puzzle objects, or near a ledge, so they can't block a path or be used as a step to skip a puzzle.
+
 ## Project layout
 
 ```
