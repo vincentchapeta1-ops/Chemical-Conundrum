@@ -34,9 +34,31 @@ func _ready() -> void:
 	await _f(3); await _snap("06_riddle")
 	ui.close_modal()
 	var spots := [["07_fire", Vector2i(6, 16), -90.0, -15.0], ["08_ice", Vector2i(15, 3), -90.0, -15.0],
-		["09_hall", Vector2i(14, 18), 0.0, -25.0], ["10_gate", Vector2i(23, 10), -90.0, -15.0],
+		["09_hall", Vector2i(14, 18), 0.0, -25.0], ["10_gate", Vector2i(18, 11), -90.0, -10.0],
 		["11_pantry", Vector2i(23, 17), -60.0, -20.0], ["12_forge", Vector2i(24, 4), 120.0, -20.0]]
 	for s in spots:
+		main.player.global_position = main.level.cell_pos(s[1].x, s[1].y) + Vector3(0, 0.1, 0)
+		main.player.yaw = s[2]
+		main.player.pitch = s[3]
+		main.player.snap_camera()
+		await _f(40)
+		await _snap(s[0])
+	# Full spellbook (scrolls)
+	for r in GameState.REACTIONS:
+		if not r["id"] in GameState.completed:
+			GameState.completed.append(r["id"])
+	ui.show_book()
+	await _f(5); await _snap("13_book")
+	ui.modal_scroll.scroll_vertical = 10000
+	await _f(5); await _snap("14_book_end")
+	ui.close_modal()
+	# Opened gates leave nothing behind
+	for g in get_tree().get_nodes_in_group("interactable").duplicate():
+		if g is Gate:
+			g._open()
+	await _f(150)
+	for s in [["15_fire_open", Vector2i(6, 16), -90.0, -15.0], ["16_ice_open", Vector2i(15, 3), -90.0, -15.0],
+			["17_gate_open", Vector2i(18, 11), -90.0, -10.0], ["18_windows", Vector2i(14, 18), 0.0, 12.0]]:
 		main.player.global_position = main.level.cell_pos(s[1].x, s[1].y) + Vector3(0, 0.1, 0)
 		main.player.yaw = s[2]
 		main.player.pitch = s[3]

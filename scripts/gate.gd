@@ -78,19 +78,40 @@ func _open() -> void:
 	puff.initial_velocity_min = 1.0
 	puff.initial_velocity_max = 3.0
 	puff.emitting = true
+	puff.finished.connect(puff.queue_free)
+	# Melt / burn out / raise everything, then remove it so nothing is left behind.
 	var tw := create_tween().set_parallel(true)
 	for n in _fx:
-		if n is Node3D:
-			tw.tween_property(n, "scale", Vector3(1, 0.01, 1), 1.0)
 		if n is CPUParticles3D:
 			n.emitting = false
+		elif n is Label3D:
+			tw.tween_property(n, "modulate:a", 0.0, 0.6)
+			tw.tween_property(n, "outline_modulate:a", 0.0, 0.6)
+		elif kind == "M":
+			tw.tween_property(n, "position:y", n.position.y + Level.WALL_H, 1.4) \
+				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		else:
+			# Shrink down onto the floor (meshes are centred, so move the centre down too).
+			tw.tween_property(n, "scale", Vector3(n.scale.x, 0.01, n.scale.z), 1.2)
+			tw.tween_property(n, "position:y", 0.0, 1.2)
 	if _light_node:
-		tw.tween_property(_light_node, "light_energy", 0.0, 1.0)
+		tw.tween_property(_light_node, "light_energy", 0.0, 1.2)
+	tw.chain().tween_callback(_clear_fx)
+
+
+func _clear_fx() -> void:
+	for n in _fx:
+		if is_instance_valid(n):
+			n.queue_free()
+	_fx.clear()
+	if is_instance_valid(_light_node):
+		_light_node.queue_free()
+	_light_node = null
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	if kind == "F" and _light_node and is_in_group("interactable"):
+	if kind == "F" and is_instance_valid(_light_node) and is_in_group("interactable"):
 		_light_node.light_energy = 3.0 + sin(_t * 17.0) * 0.5 + sin(_t * 7.0) * 0.4
 
 

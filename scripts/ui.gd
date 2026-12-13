@@ -17,6 +17,7 @@ var room_timer := 0.0
 var dim: ColorRect
 var modal: PanelContainer
 var modal_box: VBoxContainer
+var modal_scroll: ScrollContainer   # long pages (e.g. a full spellbook) scroll
 var touch: TouchControls
 var use_touch_text := false
 
@@ -122,9 +123,15 @@ func _ready() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 16)
 	modal.add_child(margin)
+	modal_scroll = ScrollContainer.new()
+	modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(modal_scroll)
 	modal_box = VBoxContainer.new()
 	modal_box.add_theme_constant_override("separation", 12)
-	margin.add_child(modal_box)
+	modal_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_scroll.add_child(modal_box)
+	modal_box.minimum_size_changed.connect(_fit_modal)
+	get_viewport().size_changed.connect(_fit_modal)
 
 	GameState.inventory_changed.connect(refresh_satchel)
 	GameState.toast.connect(show_toast)
@@ -218,9 +225,19 @@ func _open_modal(locked := false) -> void:
 		c.queue_free()
 	modal.visible = true
 	dim.visible = true
+	modal_scroll.scroll_vertical = 0
 	GameState.ui_open = true
 	toast_panel.visible = false
 	_locked = locked
+
+
+## Sizes the scroll area to the content, but never taller than the screen.
+func _fit_modal() -> void:
+	var need := modal_box.get_combined_minimum_size()
+	var max_h := root.get_viewport_rect().size.y - 90.0
+	var scrolls := need.y > max_h
+	var bar := 18.0 if scrolls else 0.0
+	modal_scroll.custom_minimum_size = Vector2(need.x + bar, minf(need.y, max_h))
 
 
 func close_modal() -> void:
