@@ -7,6 +7,8 @@ const WALL_H := 3.12              # height of one wall module
 const TOP := WALL_H * 2.0         # height of the castle walls
 const WALL := "Wall_UnevenBrick_Straight"
 const WALL_WINDOW := "Wall_UnevenBrick_Window_Thin_Round"
+const WINDOW := "Window_Thin_Round1"   # frame + glass that fits WALL_WINDOW's hole
+const CEILING := "Floor_WoodDark"       # plank tiles, flipped to face down
 
 const DECOR := {
 	"K": "Bookcase_2", "S": "Shelf_Small_Bottles", "T": "Table_Large", "C": "Chest_Wood",
@@ -20,6 +22,7 @@ var cols := 0
 var player_start := Vector3.ZERO
 var _batch := Models.Batch.new()
 var _body: StaticBody3D
+var _windows: Array[Transform3D] = []
 
 
 func build() -> void:
@@ -32,8 +35,10 @@ func build() -> void:
 	_build_floors()
 	_build_walls()
 	_build_caps()
+	_build_ceiling()
 	_build_decor()
 	_batch.build(self)
+	_build_night_sky()
 
 
 # ------------------------------------------------------------------ queries
@@ -149,10 +154,92 @@ func _build_walls() -> void:
 				while y < nh - 0.05:
 					var seg: float = min(WALL_H, nh - y)
 					var model := WALL
-					if is_wall(c + d.x, r + d.y) and y >= WALL_H - 0.1 and rng.randf() < 0.18:
+					var xf := _wall_xf(edge, d, y, seg / WALL_H)
+					if is_wall(c + d.x, r + d.y) and y >= WALL_H - 0.1 and seg > WALL_H - 0.05 and rng.randf() < 0.18:
 						model = WALL_WINDOW
-					_batch.add(model, _wall_xf(edge, d, y, seg / WALL_H))
+						_batch.add(WINDOW, xf)
+						_windows.append(xf)
+					_batch.add(model, xf)
 					y += seg
+
+
+## A starry night behind every window (the wall cells behind them are hollow).
+func _build_night_sky() -> void:
+	if _windows.is_empty():
+		return
+	var img := Image.create(64, 96, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for y in 96:
+		var t := y / 95.0
+		var col := Color(0.03, 0.05, 0.16).lerp(Color(0.16, 0.13, 0.32), t)
+		for x in 64:
+			img.set_pixel(x, y, col)
+	for i in 40:
+		var b := rng.randf_range(0.55, 1.0)
+		img.set_pixel(rng.randi_range(0, 63), rng.randi_range(0, 70), Color(b, b, b * 0.95))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.disable_fog = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.3, 1.9)
+	quad.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = quad
+	mm.instance_count = _windows.size()
+	# Sits in the hollow wall cell, just behind the glass (glass centre is ~1.8 m up).
+	var offset := Transform3D(Basis.IDENTITY, Vector3(0, 1.8, -0.45))
+	for i in _windows.size():
+		mm.set_instance_transform(i, _windows[i] * offset)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "NightSky"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+
+## Plank ceiling with beams over every room, at the top of the walls. It also
+## stops jumps and keeps the camera inside the room.
+func _build_ceiling() -> void:
+	var batch := Models.Batch.new()
+	var flip := Basis(Vector3.RIGHT, PI)
+	var beams: Array[Transform3D] = []
+	for r in rows:
+		for c in cols:
+			if is_wall(c, r):
+				continue
+			var p := Vector3(c * CELL + CELL / 2.0, TOP - 0.02, r * CELL + CELL / 2.0)
+			batch.add(CEILING, Transform3D(flip, p))
+			if r % 2 == 0:
+				beams.append(Transform3D(Basis.IDENTITY, p + Vector3(0, -0.14, -CELL / 2.0)))
+	var holder := Node3D.new()
+	holder.name = "Ceiling"
+	add_child(holder)
+	batch.build(holder, false)   # no shadows: the moonlight still reaches the rooms
+	var beam := BoxMesh.new()
+	beam.size = Vector3(CELL + 0.02, 0.26, 0.24)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = beam
+	mm.instance_count = beams.size()
+	for i in beams.size():
+		mm.set_instance_transform(i, beams[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Beams"
+	mmi.multimesh = mm
+	mmi.material_override = Models.mat(Color(0.24, 0.15, 0.09))
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mmi)
+	# One solid slab over the whole castle.
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(cols * CELL, 0.5, rows * CELL)
+	cs.shape = box
+	cs.position = Vector3(cols * CELL / 2.0, TOP + 0.25, rows * CELL / 2.0)
+	_body.add_child(cs)
 
 
 func _build_caps() -> void:

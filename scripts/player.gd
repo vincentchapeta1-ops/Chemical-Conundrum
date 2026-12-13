@@ -9,6 +9,7 @@ const GRAVITY := 25.0
 const JUMP_VELOCITY := 9.5        # apex ≈ 1.8 m (one jump); two jumps ≈ 3.6 m
 const COYOTE_TIME := 0.12
 const CAM_DISTANCE := 5.5
+const CAM_HEIGHT := 1.45         # camera pivot above the feet (low enough for the upstairs rooms)
 const CAM_MIN_PITCH := -60.0
 const CAM_MAX_PITCH := 10.0
 
@@ -17,7 +18,7 @@ var cam_pivot: Node3D
 var spring: SpringArm3D
 var camera: Camera3D
 var yaw := 0.0
-var pitch := -22.0
+var pitch := -18.0
 var air_jumps_left := 0
 var coyote := 0.0
 var interactables: Array = []
@@ -161,7 +162,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	# Smooth camera follow
-	var target := global_position + Vector3(0, 1.6, 0)
+	var target := global_position + Vector3(0, CAM_HEIGHT, 0)
 	cam_pivot.global_position = cam_pivot.global_position.lerp(target, 1.0 - exp(-14.0 * delta))
 	cam_pivot.rotation_degrees = Vector3(pitch, yaw, 0)
 
@@ -179,5 +180,5 @@ func respawn() -> void:
 
 
 func snap_camera() -> void:
-	cam_pivot.global_position = global_position + Vector3(0, 1.6, 0)
+	cam_pivot.global_position = global_position + Vector3(0, CAM_HEIGHT, 0)
 	cam_pivot.rotation_degrees = Vector3(pitch, yaw, 0)
