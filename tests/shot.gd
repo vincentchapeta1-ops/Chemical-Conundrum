@@ -21,7 +21,7 @@ func _ready() -> void:
 	await _f(3)
 	ui = main.ui
 	await _snap("00_intro")
-	ui._start("female")
+	ui._start()
 	await _f(30)
 	await _snap("01_start")
 	# Lab screens
@@ -48,11 +48,14 @@ func _ready() -> void:
 		["07_hall", Vector2i(8, 22), 0.0, -2.0],
 		["07b_hall_high", Vector2i(8, 21), 180.0, 8.0],
 		["08_stair", Vector2i(4, 18), 10.0, 4.0],
+		["08b_book_close", Vector2i(2, 15), 20.0, 12.0],
 		["09_gallery", Vector2i(13, 13), 90.0, -8.0],
 		["10_forge", Vector2i(17, 22), -45.0, -12.0],
 		["11_mine_dark", Vector2i(20, 14), 0.0, -12.0],
 		["12_cistern", Vector2i(32, 5), -90.0, -15.0],
-		["13_quarry", Vector2i(44, 7), 0.0, -8.0],
+		["12b_storeroom_fire", Vector2i(32, 5), 180.0, -10.0],
+		["13_quarry", Vector2i(44, 4), 0.0, -8.0],
+		["13b_quarry_flood", Vector2i(44, 4), 180.0, -4.0],
 		["14_final_a", Vector2i(44, 19), 90.0, -6.0],
 		["15_final_dam", Vector2i(38, 19), 70.0, 2.0],
 		["16_final_island", Vector2i(35, 24), 90.0, -6.0],
@@ -87,6 +90,8 @@ func _ready() -> void:
 	await _view("21b_mine_braziers", Vector2i(18, 14), 30.0, -10.0)
 	await _view("21c_mine_rams", Vector2i(16, 13), 0.0, -8.0)
 	await _view("21d_mine_bridge", Vector2i(18, 4), -90.0, -12.0)
+	await _view("21e_mine_gate", Vector2i(28, 4), -90.0, -6.0)
+	await _view("21f_mine_ice_wall", Vector2i(22, 14), 0.0, -6.0)
 	for m in main.moats:
 		for c in m.cells:
 			if c.x <= 36 and c.y <= 10:
@@ -94,23 +99,20 @@ func _ready() -> void:
 	await _f(30)
 	await _view("22_ice", Vector2i(33, 5), -90.0, -15.0)
 	if _wanted("23_chalk"):
-		await _goto(Vector2i(44, 7), 180.0, -10.0)
+		# Look at the rough stone under the walkway and throw.
+		var flood: Moat = main._moat_of[Vector2i(44, 9)]
+		for y in range(7, 11):
+			for x in range(43, 46):
+				flood.freeze(Vector2i(x, y))
+		await _goto(Vector2i(44, 6), 180.0, 4.0)
 		GameState.select_potion("stone")
-		var best := 0.0
-		var off := INF
-		var p: Player = main.player
-		for i in 140:
-			p.pitch = -60.0 + i * 0.5
-			var land: Vector3 = main.simulate(main.hand(), main.throw_velocity())["point"]
-			if land.distance_to(Vector3(89, 2.4, 22)) < off:
-				off = land.distance_to(Vector3(89, 2.4, 22))
-				best = p.pitch
-		p.pitch = best
-		await _f(10); await _snap("23_chalk_aim")
-		main.make_ledge(Vector3(89, 2.4, 22.0), Vector3(0, 0, -1), lv._body)
-		main.make_ledge(Vector3(94, 2.0, 15.0), Vector3(-1, 0, 0), lv._body)
+		main._throw_cd = 0.0
+		main.throw_potion()
+		await _f(24); await _snap("23_chalk_throw")
 		await _f(60)
-		await _goto(Vector2i(43, 7), 160.0, -8.0)
+		main.make_ledge(Vector3(94, 2.0, 9.0), Vector3(-1, 0, 0), lv._body)
+		await _f(40)
+		await _goto(Vector2i(43, 6), 160.0, -2.0)
 		await _snap("23b_chalk_ledge")
 	if _wanted("23c_dam"):
 		main.dam.melt()

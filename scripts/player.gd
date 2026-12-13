@@ -13,9 +13,10 @@ const GRAVITY := 25.0
 const JUMP_VELOCITY := 9.5        # apex ≈ 1.8 m (one jump); two jumps ≈ 3.6 m
 const COYOTE_TIME := 0.12
 const CAM_DISTANCE := 5.5
-const CAM_HEIGHT := 1.45         # camera pivot above the feet
+const CAM_HEIGHT := 1.95         # camera pivot above the feet (just over the Mage's hat)...
+const CAM_SHOULDER := 0.65       # ...and to the right: the middle of the screen, where potions go, stays clear
 const CAM_MIN_PITCH := -60.0
-const CAM_MAX_PITCH := 10.0
+const CAM_MAX_PITCH := 30.0        # looking up (to aim a throw up a wall)
 const FALL_LIMIT := -1.0         # below every floor: fell into a chasm or the water
 
 var look: Apprentice
@@ -52,7 +53,7 @@ func _ready() -> void:
 	look = Apprentice.new()
 	look.name = "Look"
 	add_child(look)
-	look.build(GameState.character)
+	look.build()
 
 	# Camera rig: pivot (yaw/pitch) -> spring arm -> camera
 	cam_pivot = Node3D.new()
@@ -214,9 +215,23 @@ func _check_floor() -> void:
 
 func _process(delta: float) -> void:
 	# Smooth camera follow
-	var target := global_position + Vector3(0, CAM_HEIGHT, 0)
-	cam_pivot.global_position = cam_pivot.global_position.lerp(target, 1.0 - exp(-14.0 * delta))
+	cam_pivot.global_position = cam_pivot.global_position.lerp(cam_target(), 1.0 - exp(-14.0 * delta))
 	cam_pivot.rotation_degrees = Vector3(pitch, yaw, 0)
+
+
+## Where the camera pivots: over the apprentice's right shoulder (pulled in if
+## a wall is in the way). The middle of the screen looks along a line through
+## this point, so that's where a thrown potion goes.
+func cam_target() -> Vector3:
+	var head := global_position + Vector3(0, CAM_HEIGHT, 0)
+	var right := Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3.RIGHT
+	var q := PhysicsRayQueryParameters3D.create(head, head + right * (CAM_SHOULDER + 0.3))
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var side := CAM_SHOULDER
+	if not hit.is_empty():
+		side = clampf(head.distance_to(hit["position"]) - 0.3, 0.0, CAM_SHOULDER)
+	return head + right * side
 
 
 ## Something hit you: fly off with this velocity and lose control for a moment.
@@ -224,7 +239,7 @@ func knock(v: Vector3, stun := 0.45) -> void:
 	velocity = v
 	_stunned = stun
 	coyote = 0.0
-	look.play_once("fall")
+	look.play_once("hit")
 	knocked.emit()
 
 
@@ -243,5 +258,5 @@ func respawn() -> void:
 
 
 func snap_camera() -> void:
-	cam_pivot.global_position = global_position + Vector3(0, CAM_HEIGHT, 0)
+	cam_pivot.global_position = cam_target()
 	cam_pivot.rotation_degrees = Vector3(pitch, yaw, 0)

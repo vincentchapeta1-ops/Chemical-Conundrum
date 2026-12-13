@@ -133,10 +133,7 @@ func build() -> void:
 	_batch.looks["deep"] = Models.textured("cobblestone", Color(0.3, 0.3, 0.36))
 	_batch.looks["rock"] = Models.mat(Color(0.56, 0.54, 0.52))
 	_batch.looks["wood"] = Models.textured("planks", Color(0.8, 0.62, 0.48))
-	var marble := Models.textured("cobblestone", Color(0.93, 0.94, 1.0))
-	marble.roughness = 0.12
-	marble.metallic_specular = 1.0
-	_batch.looks["marble"] = marble
+	_batch.looks["marble"] = Models.world_textured("marble", 0.5, 0.08)
 	_fill_rng.seed = 4242
 	_make_gen_models()
 	_build_collision()
@@ -386,7 +383,8 @@ func _stack(c: int, r: int, top: float, bottom: float, window_dir := Vector2i.ZE
 			xf = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(S, y - bottom, S)),
 				Vector3(c * CELL + CELL / 2.0, bottom, r * CELL + CELL / 2.0))
 		# Stone below the floor (the sides of chasms and water) is dark, so
-		# a chasm reads as a deep hole. The last hall is polished marble.
+		# a chasm reads as a deep hole. The last hall is polished white marble
+		# (chalk can't grip it), apart from its patches of ordinary rough stone.
 		var look := ""
 		if is_slick(c, r):
 			look = "marble"

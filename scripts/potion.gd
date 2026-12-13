@@ -9,8 +9,6 @@ const MAX_TIME := 3.0
 
 var kind := ""
 var _vel := Vector3.ZERO
-var _target := Vector3.ZERO
-var _time := 0.0              # 0 = free flight (until it hits something)
 var _t := 0.0
 var _exclude: Array[RID] = []
 var _flask: Node3D
@@ -19,27 +17,12 @@ var _flask: Node3D
 var water_y := Callable()
 
 
-## Throws from `from` so that the potion reaches `to`. Returns the flight time.
-func launch(k: String, from: Vector3, to: Vector3, exclude: Array[RID]) -> float:
-	kind = k
-	_exclude = exclude
-	_target = to
-	global_position = from
-	var flat := Vector2(to.x - from.x, to.z - from.z).length()
-	_time = clampf(flat / 11.0, 0.35, 1.1)
-	_vel = (to - from) / _time
-	_vel.y += 0.5 * GRAVITY * _time
-	_dress()
-	return _time
-
-
-## Throws freely with a starting velocity: it lands wherever the arc takes it.
-func launch_free(k: String, from: Vector3, vel: Vector3, exclude: Array[RID]) -> void:
+## Throws with a starting velocity: it lands wherever the arc takes it.
+func launch(k: String, from: Vector3, vel: Vector3, exclude: Array[RID]) -> void:
 	kind = k
 	_exclude = exclude
 	global_position = from
 	_vel = vel
-	_time = 0.0
 	_dress()
 
 
@@ -77,8 +60,8 @@ func _fade_curve() -> Curve:
 
 func _physics_process(delta: float) -> void:
 	_t += delta
-	if (_time > 0.0 and _t >= _time) or _t > MAX_TIME:
-		_burst(_target if _time > 0.0 else global_position, Vector3.UP, null)
+	if _t > MAX_TIME:
+		_burst(global_position, Vector3.UP, null)
 		return
 	var next := global_position + _vel * delta
 	_vel.y -= GRAVITY * delta

@@ -1,8 +1,9 @@
 extends Node3D
-## Renders both apprentices in several animation poses:
+## Renders the apprentice (KayKit's Mage) in several animation poses:
 ##   godot --path . res://tests/char_gallery.tscn -- --out=DIR
 var out := "."
-const POSES := [["idle", 0.3], ["run", 0.2], ["jump", 0.3], ["attack", 0.45], ["punch", 0.35], ["crouch", 0.2]]
+const POSES := [["Idle_A", 0.3], ["Walking_A", 0.3], ["Running_A", 0.2], ["Jump_Idle", 0.3], ["Throw", 0.6],
+	["Interact", 0.5], ["PickUp", 0.6], ["Hit_A", 0.3], ["Cheering", 0.5]]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -19,24 +20,22 @@ func _ready() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, 25, 0)
 	add_child(sun)
-	var looks := ["female", "male"]
-	for li in looks.size():
-		for pi in POSES.size():
-			var ap := Apprentice.new()
-			add_child(ap)
-			ap.build(looks[li])
-			ap.position = Vector3((pi - POSES.size() / 2.0) * 1.1, 0, -li * 2.2)
-			ap.anim.play(POSES[pi][0])
-			ap.anim.seek(POSES[pi][1], true)
-			ap.anim.pause()
-			var l := Label3D.new()
-			l.text = "%s %.2f" % POSES[pi]
-			l.font_size = 28
-			l.pixel_size = 0.005
-			l.position = ap.position + Vector3(0, -0.15, 0.4)
-			add_child(l)
+	for pi in POSES.size():
+		var ap := Apprentice.new()
+		add_child(ap)
+		ap.build()
+		ap.position = Vector3((pi % 5 - 2) * 1.5, 0, -(pi / 5) * 2.4)
+		ap.anim.play(POSES[pi][0])
+		ap.anim.seek(POSES[pi][1], true)
+		ap.anim.pause()
+		var l := Label3D.new()
+		l.text = "%s %.2f" % POSES[pi]
+		l.font_size = 28
+		l.pixel_size = 0.005
+		l.position = ap.position + Vector3(0, -0.15, 0.5)
+		add_child(l)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 1.6, 5.0)
+	cam.position = Vector3(0, 2.2, 6.5)
 	cam.fov = 55
 	add_child(cam)
 	cam.look_at(Vector3(0, 0.7, -1.1))

@@ -1,8 +1,8 @@
 class_name Pendulum
 extends Node3D
 ## A heavy iron weight on a chain (LevelData "M") swinging across a walkway.
-## It knocks you sideways if it catches you. Its glowing band shows where it
-## is, even in the dark.
+## It knocks you sideways if it catches you. In the dark you only see it by
+## the light of a flare or a burning brazier.
 
 const BOB_R := 0.6
 const PERIOD := 3.4
@@ -39,7 +39,7 @@ func setup(along_x: bool, top: float, floor_y: float, phase_frac: float) -> void
 	tm.inner_radius = BOB_R - 0.02
 	tm.outer_radius = BOB_R + 0.07
 	band.mesh = tm
-	band.material_override = Models.mat(Color(0.75, 0.45, 1.0), 2.5)
+	band.material_override = Models.mat(Color(0.35, 0.26, 0.16))   # a dull bronze band, no glow
 	band.rotation.z = PI / 2.0
 	band.position = Vector3(0, -length, 0)
 	_arm.add_child(band)

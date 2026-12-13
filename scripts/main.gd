@@ -4,15 +4,12 @@ extends Node3D
 
 const THROW_COOLDOWN := 0.7
 const MAX_CHALK := 3
-const AIM_RANGE := 18.0
-const AIM_CONE := 65.0         # degrees either side of where the camera looks
-const THROW_SPEED := 12.0      # a free throw (nothing to home in on) leaves the hand this fast...
-const THROW_LIFT := 38.0       # ...this many degrees above where the camera looks
+const THROW_RANGE := 16.0      # farthest a potion flies (flat distance)
+const THROW_RISE := 3.0        # highest it climbs above the hand
 const LEDGE_LOW := 0.6         # a chalk ledge's top: at least this far above the floor in front of the wall...
 const LEDGE_HIGH := 3.0        # ...and at most this far
 const FLARE_TIME := 3.0        # a flare that misses the braziers lights things up this long
 const FLARE_REACH := 9.0       # ...this far around
-const ARC_DOTS := 12
 
 var level: Level
 var player: Player
@@ -26,7 +23,7 @@ var pushers: Array = []
 var pendulums: Array = []
 var dam: IceDam
 var vent: SteamVent
-var aim := {}                  # the latest aim preview: point, normal, collider, auto, ledge
+var gates: Array = []          # iron gates out of the dark zones
 var _moat_of := {}             # Vector2i -> Moat
 var _won := false
 var _room := ""
@@ -40,10 +37,6 @@ var _lamps_on := true
 var _glow: OmniLight3D         # a faint glow around the apprentice in the dark
 var _chalk: Array = []
 var _flares: Array = []        # [[point, seconds left], ...]
-var _marker: MeshInstance3D
-var _marker_mat: StandardMaterial3D
-var _dots: MultiMeshInstance3D
-var _ghost: Node3D
 var _t := 0.0
 
 
@@ -55,18 +48,16 @@ func _ready() -> void:
 	add_child(level)
 	level.build()
 	_place_objects()
-	_build_aim_preview()
 
 	ui = GameUI.new()
 	add_child(ui)
 	ui.restart_requested.connect(func(): get_tree().reload_current_scene())
-	ui.character_chosen.connect(_spawn_player)
+	ui.start_requested.connect(_spawn_player)
 	ui.throw_requested.connect(throw_potion)
 	ui.show_intro()
 
 
-func _spawn_player(look: String) -> void:
-	GameState.character = look
+func _spawn_player() -> void:
 	player = Player.new()
 	player.name = "Player"
 	add_child(player)
@@ -115,7 +106,6 @@ func _process(delta: float) -> void:
 		f[1] -= delta
 	_flares = _flares.filter(func(f): return f[1] > 0.0)
 	_update_darkness(delta)
-	_update_aim()
 
 
 func _physics_process(_delta: float) -> void:
@@ -307,6 +297,11 @@ func _place_objects() -> void:
 				q.setup(_along_x(c, r))
 				q.use_requested.connect(func(): ui.open_riddles())
 				_connect_riddle.call_deferred(q)
+			elif o == "|":
+				var pc := Portcullis.new()
+				add_child(pc)
+				pc.global_position = pos
+				gates.append(pc)
 			elif o == "X":
 				var x := ExitDoor.new()
 				add_child(x)
@@ -326,7 +321,17 @@ func _place_objects() -> void:
 		add_child(dz)
 		dz.setup(level, z[0], z[1])
 		dz.lit_up.connect(func(_n): GameState.add_flag("dark"))
+		dz.brazier_lit.connect(func(_n):
+			GameState.flags["braziers"] = dz.lit_count()
+			GameState.inventory_changed.emit())   # the goal shows the count
 		dark_zones.append(dz)
+	# Each iron gate belongs to the dark zone it leads out of.
+	for pc: Portcullis in gates:
+		var c := level.cell_at(pc.global_position)
+		for dz: DarkZone in dark_zones:
+			for d: Vector2i in Level.NEIGHBORS_4:
+				if dz.rect.has_point(c + d) and pc.zone == null:
+					pc.setup(_along_x(c.x, c.y), dz)
 
 
 ## LevelData.BOOKS points are (column, height, row).
@@ -366,14 +371,9 @@ func throw_potion() -> void:
 	potion.water_y = water_y
 	potion.landed.connect(_on_potion_landed)
 	player.act("throw", 0.35)
-	var target := auto_target(kind, from)
-	if target != Vector3.INF:
-		player.face_point(target)
-		potion.launch(kind, from, target, [player.get_rid()])
-	else:
-		var vel := throw_velocity()
-		player.face_point(player.global_position + vel)
-		potion.launch_free(kind, from, vel, [player.get_rid()])
+	var target := aim_point()
+	player.face_point(target)
+	potion.launch(kind, from, throw_velocity(from, target), [player.get_rid()])
 
 
 ## Where a thrown potion leaves the apprentice's hand.
@@ -381,46 +381,40 @@ func hand() -> Vector3:
 	return player.global_position + Vector3(0, 1.5, 0) + player.forward() * 0.3
 
 
-## A free throw goes where the camera looks, lobbed a little upward: look up
-## to throw farther, down to throw closer.
-func throw_velocity() -> Vector3:
-	var elev := deg_to_rad(clampf(player.pitch + THROW_LIFT, -25.0, 55.0))
-	return (player.forward() * cos(elev) + Vector3.UP * sin(elev)) * THROW_SPEED
-
-
-## Something in front of the camera this potion works on (a gate, water to
-## freeze, a brazier...), for the potion to home in on. Vector3.INF if there
-## is nothing: then it's a free throw. Chalk never homes in: you place it.
-func auto_target(kind: String, from: Vector3) -> Vector3:
-	if kind == "stone":
-		return Vector3.INF
-	var fwd := player.forward()
-	var best := Vector3.INF
-	var best_score := INF
-	for t in get_tree().get_nodes_in_group("potion_target"):
-		var cone: float = t.aim_cone() if t.has_method("aim_cone") else AIM_CONE
-		var reach: float = t.aim_range() if t.has_method("aim_range") else AIM_RANGE
-		for p: Vector3 in t.aim_points(kind):
-			var d := p - from
-			var flat := Vector3(d.x, 0, d.z)
-			var dist := flat.length()
-			if dist < 0.5 or dist > reach:
-				continue
-			var ang := rad_to_deg(fwd.angle_to(flat))
-			if ang > cone or not _clear_line(from, p):
-				continue
-			var score := dist + ang * 0.15
-			if score < best_score:
-				best_score = score
-				best = p
-	return best
-
-
-func _clear_line(from: Vector3, to: Vector3) -> bool:
+## What the middle of the screen points at. The camera looks along a line
+## through the point above the apprentice's head, so that is where a potion
+## goes: you aim by looking. (Open water has no collision: the line stops at
+## its surface.)
+func aim_point() -> Vector3:
+	var from := player.cam_pivot.global_position
+	var dir := -player.cam_pivot.global_basis.z
+	var to := from + dir * 40.0
 	var q := PhysicsRayQueryParameters3D.create(from, to)
 	q.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return hit.is_empty() or (hit["position"] as Vector3).distance_to(to) < 1.6
+	var end: Vector3 = to if hit.is_empty() else hit["position"]
+	var steps := int(from.distance_to(end) / 0.25)
+	for i in steps:
+		var p := from.lerp(end, float(i + 1) / steps)
+		var wy := water_y(p)
+		if p.y < wy:
+			return Vector3(p.x, wy, p.z)
+	return end
+
+
+## A lob from the hand toward `target`. Too far away (or too high up) and it
+## falls short: a potion flies at most THROW_RANGE and climbs THROW_RISE.
+func throw_velocity(from: Vector3, target: Vector3) -> Vector3:
+	var d := target - from
+	var flat := Vector3(d.x, 0, d.z)
+	var dist := flat.length()
+	if dist > THROW_RANGE:
+		d = flat * (THROW_RANGE / dist) + Vector3.UP * d.y * (THROW_RANGE / dist)
+		dist = THROW_RANGE
+	var time := clampf(dist / 12.0, 0.25, 1.2)
+	var vel := d / time + Vector3.UP * (0.5 * Potion.GRAVITY * time)
+	vel.y = minf(vel.y, sqrt(2.0 * Potion.GRAVITY * THROW_RISE))
+	return vel
 
 
 ## Height of open water under a point, or -INF where there is none (ice and
@@ -464,10 +458,18 @@ func simulate(from: Vector3, vel: Vector3) -> Dictionary:
 
 
 func _on_potion_landed(kind: String, point: Vector3, normal: Vector3, collider: Object) -> void:
+	# A gate or pool hit inside a dark zone counts before the darkness itself.
+	var zone: DarkZone = null
 	for t in get_tree().get_nodes_in_group("potion_target"):
 		if t.hit(point, kind):
+			if t is DarkZone:
+				zone = t
+				continue
 			t.on_potion(kind, point)
 			return
+	if zone:
+		zone.on_potion(kind, point)
+		return
 	match kind:
 		"stone":
 			make_ledge(point, normal, collider)
@@ -601,104 +603,3 @@ func make_ledge(point: Vector3, normal: Vector3, collider: Object) -> ChalkLedge
 		GameState.add_flag("chalk")
 		ui.show_toast("Two clear liquids made a white SOLID: a precipitate of chalk! It hardens into a ledge on the wall that you can climb. (Only your newest %d ledges stay.)" % MAX_CHALK)
 	return ledge
-
-
-# ================================================================ aim preview
-
-## A ring where the potion will land, faint dots along its arc, and for chalk
-## a ghost of the ledge it would make.
-func _build_aim_preview() -> void:
-	_marker_mat = StandardMaterial3D.new()
-	_marker_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_marker_mat.disable_fog = true
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.3
-	ring.outer_radius = 0.42
-	ring.rings = 24
-	ring.ring_segments = 6
-	_marker = Models.mesh_node(ring, _marker_mat)
-	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_marker.visible = false
-	add_child(_marker)
-	var dot := SphereMesh.new()
-	dot.radius = 0.05
-	dot.height = 0.1
-	dot.radial_segments = 8
-	dot.rings = 4
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = dot
-	mm.instance_count = ARC_DOTS
-	_dots = MultiMeshInstance3D.new()
-	_dots.multimesh = mm
-	_dots.material_override = _marker_mat
-	_dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_dots.visible = false
-	add_child(_dots)
-	var ghost_mat := Models.mat(Color(1, 1, 0.95), 0.0, 0.35)
-	ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ghost_mat.disable_fog = true
-	_ghost = Node3D.new()
-	_ghost.visible = false
-	_ghost.add_child(Models.box(Vector3(ChalkLedge.WIDTH, ChalkLedge.THICK, ChalkLedge.DEPTH), ghost_mat,
-		Vector3(0, -ChalkLedge.THICK / 2.0, ChalkLedge.DEPTH / 2.0)))
-	add_child(_ghost)
-
-
-func _update_aim() -> void:
-	var kind := GameState.selected_potion
-	if kind == "" or GameState.ui_open:
-		aim = {}
-		_marker.visible = false
-		_dots.visible = false
-		_ghost.visible = false
-		return
-	var from := hand()
-	var target := auto_target(kind, from)
-	var path: Array
-	if target != Vector3.INF:
-		aim = {"auto": true, "point": target, "normal": Vector3.UP, "collider": null}
-		path = _homing_arc(from, target)
-	else:
-		aim = simulate(from, throw_velocity())
-		aim["auto"] = false
-		path = aim["path"]
-	var color: Color = GameState.POTIONS[kind]["color"]
-	_ghost.visible = false
-	if kind == "stone":
-		var spec := ledge_spec(aim["point"], aim["normal"], aim["collider"])
-		aim["ledge"] = spec
-		if spec["ok"]:
-			_ghost.visible = true
-			var n: Vector3 = spec["normal"]
-			_ghost.global_basis = Basis.looking_at(-n, Vector3.UP)
-			_ghost.global_position = Vector3(spec["point"].x, spec["top"], spec["point"].z) - n * 0.04
-		else:
-			color = Color(1.0, 0.35, 0.3)
-	# The ring lies flat on whatever it lands on; it pulses when locked on.
-	var up: Vector3 = (aim["normal"] as Vector3).normalized()
-	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
-	var size := 1.0 + (0.25 + 0.15 * sin(_t * 8.0) if aim["auto"] else 0.0)
-	_marker.global_transform = Transform3D(Basis(side, up, side.cross(up)).scaled(Vector3.ONE * size),
-		(aim["point"] as Vector3) + up * 0.05)
-	_marker_mat.albedo_color = Color(color, 0.85)
-	_marker.visible = true
-	var mm := _dots.multimesh
-	for i in ARC_DOTS:
-		var k := int(round(float(i + 1) * (path.size() - 1) / (ARC_DOTS + 1)))
-		var xf := Transform3D(Basis.from_scale(Vector3.ONE * (0.0 if path.size() < 3 else 1.0)), path[clampi(k, 0, path.size() - 1)])
-		mm.set_instance_transform(i, xf)
-	_dots.visible = true
-
-
-## The arc of a throw that homes in on a target (as Potion.launch flies it).
-func _homing_arc(from: Vector3, to: Vector3) -> Array:
-	var flat := Vector2(to.x - from.x, to.z - from.z).length()
-	var time := clampf(flat / 11.0, 0.35, 1.1)
-	var vel := (to - from) / time + Vector3.UP * 0.5 * Potion.GRAVITY * time
-	var out := []
-	for i in 21:
-		var t := time * i / 20.0
-		out.append(from + vel * t + Vector3.DOWN * 0.5 * Potion.GRAVITY * t * t)
-	return out

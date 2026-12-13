@@ -51,11 +51,6 @@ func interact(player: Player) -> void:
 	GameState.toast.emit(info["locked"] + ("" if GameState.potions.is_empty() else tip))
 
 
-## Where a thrown potion should aim.
-func aim_points(_kind: String) -> Array:
-	return [] if is_open else [global_position + Vector3(0, 1.3, 0)]
-
-
 func hit(point: Vector3, _kind: String) -> bool:
 	if is_open:
 		return false
