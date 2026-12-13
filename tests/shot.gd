@@ -60,6 +60,9 @@ func _ready() -> void:
 		["15_final_dam", Vector2i(38, 19), 70.0, 2.0],
 		["16_final_island", Vector2i(35, 24), 90.0, -6.0],
 		["18_riddle", Vector2i(26, 24), 90.0, -6.0],
+		["17_steam_pan", Vector2i(28, 23), 150.0, -20.0],
+		["30_ember_steps", Vector2i(23, 27), 120.0, -10.0],
+		["30b_ember_from_door", Vector2i(23, 24), 160.0, -24.0],
 		["24_hall_south", Vector2i(8, 19), 180.0, -10.0],
 		["25_hall_west", Vector2i(6, 21), 90.0, -10.0],
 		["26_forge", Vector2i(20, 18), 160.0, -12.0],
@@ -127,6 +130,25 @@ func _ready() -> void:
 		await _f(30); await _snap("23d_vent_lit")
 		main.vent._start_steam()
 		await _f(70); await _snap("23e_steam")
+	if _wanted("08c_book_pages"):
+		# A close look at one book's page stack, a little below and to the
+		# side, at two moments of the fan.
+		var bk: FlyingBook = main.books[1]   # over the open pit
+		var cam := Camera3D.new()
+		main.add_child(cam)
+		for n in ["08c_book_pages_a", "08c_book_pages_b"]:
+			cam.global_position = bk.global_position + Vector3(0.6, -1.3, 3.4)
+			cam.look_at(bk.global_position + Vector3(0, -0.35, 0))
+			cam.make_current()
+			await _f(2); await _snap(n)
+			await _f(20)
+		main.player.camera.make_current()
+		cam.queue_free()
+	if _wanted("30c_ember_doused"):
+		var st: FireStep = main.fire_steps[0]
+		st.on_potion("water", st.global_position)
+		await _goto(Vector2i(23, 27), 120.0, -10.0)
+		await _f(20); await _snap("30c_ember_doused")
 	for r in GameState.REACTIONS:
 		if not r["id"] in GameState.completed:
 			GameState.completed.append(r["id"])

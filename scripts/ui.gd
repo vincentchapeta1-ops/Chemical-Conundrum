@@ -246,7 +246,11 @@ func objective() -> String:
 		return "freeze a path to the island, light the grate's coals, then pour on water"
 	if not f.has("riddles"):
 		return "ride the steam up to the balcony and the riddle door"
-	return "escape into the sunlight!"
+	var burning := LevelData.FIRE_STEPS.filter(func(st): return st[1]).size()
+	if f.get("embers", 0) < burning:
+		return "cross the Ember Steps: put out the burning stones with water (%d/%d), then double jump across" \
+			% [f.get("embers", 0), burning]
+	return "double jump across the Ember Steps and escape into the sunlight!"
 
 
 func show_potion_tip() -> void:

@@ -24,6 +24,8 @@ var pendulums: Array = []
 var dam: IceDam
 var vent: SteamVent
 var gates: Array = []          # iron gates out of the dark zones
+var fire_steps: Array = []     # the stone pillars in the Ember Steps
+var _burned := 0.0             # a burning stone just threw the apprentice off
 var _moat_of := {}             # Vector2i -> Moat
 var _won := false
 var _room := ""
@@ -108,9 +110,10 @@ func _process(delta: float) -> void:
 	_update_darkness(delta)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not _started:
 		return
+	_burned -= delta
 	# Remember the last solid floor we stood on, to come back to after a fall.
 	# In the dark only the spots a burning brazier lights up count.
 	if player.is_on_floor() and player.floor_body == level._body and is_safe_spot(player.global_position):
@@ -149,6 +152,8 @@ func _on_respawned(fell_at: Vector3) -> void:
 			ui.show_toast("It's too dark to see the chasms! A flare lights things up for a few seconds. Land one ON a brazier to keep it burning.")
 		else:
 			ui.show_toast("Lost in the dark! You come back to the last spot a brazier lights up.")
+	elif _burned > 0.0:
+		ui.show_toast("Too hot! The fire threw you into the pit. Put each burning stone out with WATER before you jump on it.")
 	elif level.is_water(c.x, c.y) and not _moat_of[c].dry:
 		_splash(Vector3(fell_at.x, Moat.WATER_LEVEL, fell_at.z))
 		ui.show_toast("Brrr! The water is freezing cold, and too deep to wade. Find a way to cross on top of it.")
@@ -310,6 +315,16 @@ func _place_objects() -> void:
 				x.reached.connect(_on_exit)
 	if dam:
 		dam.basin = _moat_of.get(LevelData.DRY_BASIN.position)
+	for spec: Array in LevelData.FIRE_STEPS:
+		var st := FireStep.new()
+		add_child(st)
+		st.setup(_book_point(spec[0]), spec[1])
+		st.burned.connect(func(): _burned = 3.0)
+		st.doused.connect(func():
+			GameState.flags["embers"] = GameState.flags.get("embers", 0) + 1
+			GameState.inventory_changed.emit())   # the goal shows the count
+		fire_steps.append(st)
+	_ember_pit(LevelData.EMBER_PIT)
 	for i in LevelData.BOOKS.size():
 		var spec: Array = LevelData.BOOKS[i]
 		var b := FlyingBook.new()
@@ -332,6 +347,81 @@ func _place_objects() -> void:
 			for d: Vector2i in Level.NEIGHBORS_4:
 				if dz.rect.has_point(c + d) and pc.zone == null:
 					pc.setup(_along_x(c.x, c.y), dz)
+
+
+## A dull red glow and drifting sparks at the bottom of the Ember Steps' pit.
+func _ember_pit(rect: Rect2i) -> void:
+	var size := Vector3(rect.size.x * Level.CELL, 0.0, rect.size.y * Level.CELL)
+	var mid := Vector3((rect.position.x + rect.size.x / 2.0) * Level.CELL, Level.PIT + 0.08,
+		(rect.position.y + rect.size.y / 2.0) * Level.CELL)
+	var crust := StandardMaterial3D.new()
+	var cracks := _crack_texture()
+	crust.albedo_texture = cracks
+	crust.emission_enabled = true
+	crust.emission_texture = cracks
+	crust.emission = Color.BLACK   # added to the texture, so the cracks alone glow
+	crust.emission_energy_multiplier = 1.4
+	crust.roughness = 1.0
+	crust.uv1_triplanar = true
+	crust.uv1_world_triplanar = true
+	crust.uv1_scale = Vector3.ONE / 3.0   # one tile every 3 m
+	var glow := Models.box(Vector3(size.x, 0.05, size.z), crust, mid)
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(glow)
+	var embers := CPUParticles3D.new()
+	embers.amount = 40
+	embers.lifetime = 3.5
+	embers.position = mid + Vector3(0, 0.3, 0)
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(size.x / 2.0, 0.1, size.z / 2.0)
+	embers.direction = Vector3.UP
+	embers.spread = 15
+	embers.gravity = Vector3(0, 0.3, 0)
+	embers.initial_velocity_min = 1.5
+	embers.initial_velocity_max = 3.0
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.05
+	mesh.height = 0.1
+	mesh.radial_segments = 4
+	mesh.rings = 2
+	embers.mesh = mesh
+	embers.material_override = Models.mat(Color(1.0, 0.5, 0.15), 3.0)
+	add_child(embers)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.35, 0.1)
+	light.light_energy = 1.4
+	light.omni_range = 14.0
+	light.position = mid + Vector3(0, 2.5, 0)
+	add_child(light)
+
+
+## Dark cooled crust split by glowing cracks: a small seamless Voronoi pattern,
+## made once (the distance wraps around, so the tiles join up).
+static func _crack_texture() -> ImageTexture:
+	const N := 64
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var pts: Array[Vector2] = []
+	for i in 14:
+		pts.append(Vector2(rng.randf() * N, rng.randf() * N))
+	var img := Image.create(N, N, false, Image.FORMAT_RGB8)
+	for y in N:
+		for x in N:
+			var d1 := INF
+			var d2 := INF
+			for p in pts:
+				var dx := absf(x + 0.5 - p.x)
+				var dy := absf(y + 0.5 - p.y)
+				var d := Vector2(minf(dx, N - dx), minf(dy, N - dy)).length()
+				if d < d1:
+					d2 = d1
+					d1 = d
+				elif d < d2:
+					d2 = d
+			var hot := pow(clampf(1.0 - (d2 - d1) / 3.0, 0.0, 1.0), 2.0)
+			img.set_pixel(x, y, Color(0.07, 0.025, 0.015).lerp(Color(1.0, 0.4, 0.08), hot))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 ## LevelData.BOOKS points are (column, height, row).

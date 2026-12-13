@@ -32,22 +32,25 @@ A 3D educational adventure game made with **Godot 4.4**. You play a young mage, 
 |---|---|---|---|
 | 1 | Alchemist's Workshop | | H₂ + O₂ → **Water Flask** |
 | 2 | Great Hall | water (fire wall) | baking soda + vinegar → **Fizz Boots** |
-| 3 | The Broken Stair | double jump onto a pillar, then ride two **flying books** over the chasm. They fly cover-up with their pages flapping underneath | iron + O₂ in the gallery → **Heat Potion** |
+| 3 | The Broken Stair | double jump onto a pillar, then ride two **flying books** over the chasm. They fly cover-up, and the stack of pages underneath fans apart a little and closes again | iron + O₂ in the gallery → **Heat Potion** |
 | 4 | Forge | heat (ice wall) | magnesium + O₂ → **Flare Potion** |
 | 5 | Dark Mine | flare: find and light **all 5 braziers** to open the iron gate out of the mine. One is behind a wall of ice (**heat**). Stone rams shove you toward chasms and iron weights swing over a narrow bridge, and nothing glows: you only see them by flare or brazier light | |
 | 6 | Frozen Cistern | water: one ingredient is in a storeroom behind a **wall of fire** | Ba(OH)₂ + NH₄Cl → **Frost Potion** |
 | 7 | Chalk Quarry | frost (ice bridge over the cistern) | CaCl₂ + Na₂CO₃ → **Chalk Potion** |
-| 8 | Hall of Elements | the quarry's far end is flooded and walled in marble: **frost** a path across, then **chalk** the rough stone under the high walkway and climb | the final room |
+| 8 | Hall of Elements | the quarry's far end is flooded and walled in marble: **frost** a path across, then **chalk** the rough stone under the high walkway and climb | the Riddle Door |
+| 9 | The Ember Steps | **water** on each burning stone, then double jump from stone to stone | the way out |
 
 **The Hall of Elements** is one connected puzzle. The Riddle Door is up on a balcony across a big empty basin, and the hall's walls are polished marble that chalk can't stick to. To get there:
 
 1. Throw **chalk** at the one patch of rough stone, below a ledge with an **ice dam** in an old water pipe, and climb up.
 2. Melt the dam with **heat**: the water pours out and fills the basin.
 3. **Frost** a path of ice across the water to the island in the middle.
-4. On the island, light the coals under the steam grate with a **flare**,
+4. On the island, light the low pan of coals under the steam grate with a **flare** (it's too low to stand on and jump up to the balcony),
 5. then throw **water** on the hot coals: it boils into a column of steam (a physical change) that carries you up to the balcony.
 
-Answer the **Riddle Door**'s riddles (chemical or physical change?) to escape into the sunlight.
+Answer the **Riddle Door**'s riddles (chemical or physical change?) to open it.
+
+**The Ember Steps** are behind the Riddle Door: three stone pillars stand in a pit of glowing coals, and every one of them is on fire. Land on a burning stone and the heat throws you back into the pit. Throw **water** to put each fire out (the water absorbs the flames' thermal energy), then double jump from stone to stone and up to the ledge with the way out into the sunlight. The room is walled in marble, so chalk can't make a way around.
 
 ## California NGSS alignment (Middle School, MS-PS1)
 
@@ -89,7 +92,7 @@ The castle layout is text in **`scripts/level_data.gd`**: one character per 2 m 
 
 On top of the furniture drawn in that map, every room gets extra props along its walls (bookcases, tables with potion bottles, barrels, crates). The list for each room is `DRESSING` in **`scripts/level.gd`**. The props are placed automatically and never go next to doorways, chasms, water or puzzle objects, or near a ledge, so they can't block a path or be used as a step to skip a puzzle. Bookcases fill their shelves with books, bottles and jars; the walls get oak beams and posts, little wall shelves (`WALL_SHELF_ROOMS`) and tall tapestries (`TAPESTRY_ROOMS`). None of these have collision, so they can't be climbed.
 
-Which walls are polished marble (no chalk ledges) is `SLICK` and `ROUGH` in `level_data.gd`; the flying books' paths are `BOOKS`. The marble and ice textures are made by `tools/make_textures.py`.
+Which walls are polished marble (no chalk ledges) is `SLICK` and `ROUGH` in `level_data.gd`; the flying books' paths are `BOOKS`; the Ember Steps' stones are `FIRE_STEPS` (set the second value to `false` for a stone that isn't burning). The marble and ice textures are made by `tools/make_textures.py`.
 
 ## Project layout
 
@@ -106,7 +109,7 @@ tools/               make_textures.py (marble and ice), export_filter.py (smalle
 
 Only the animation packs the game uses (General, MovementBasic and Simulation) go into the web export; the others stay in the project for later.
 
-Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the camera to look at the target, rides the flying books, dodges the rams and weights, and checks each puzzle:
+Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the camera to look at the target, rides the flying books, dodges the rams and weights, puts out the Ember Steps and checks each puzzle. It also checks that no piece of furniture, cauldron or brazier can be used as a step up to a high ledge to skip a puzzle:
 
 ```bash
 godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn

@@ -49,14 +49,14 @@ const TERRAIN: Array[String] = [
 	"#..............#.......##^^~~~~~~~.............#",
 	"#..............#......###^^..~~~~~.............#",
 	"####,#################^^;^^..~~~~~.............#",
-	"#........################^^..~~~~~.............#",
-	"#........################^^~~~~~~~.............#",
-	"#........################~~~~~~~~~.............#",
-	"#........################~~~~~~~~~.............#",
-	"#........################~~~~~~~~~.............#",
-	"#........################~~~~~~~~~.............#",
-	"#........################~~~~~~~~~.............#",
-	"#........#######################################",
+	"#........#############..#^^..~~~~~.............#",
+	"#........##ppppppppppp..#^^~~~~~~~.............#",
+	"#........##ppppppppppp..#~~~~~~~~~.............#",
+	"#........##ppppppppppp..#~~~~~~~~~.............#",
+	"#........##ppppppppppp..#~~~~~~~~~.............#",
+	"#........##^pppppppppp..#~~~~~~~~~.............#",
+	"#........##^pppppppppp..#~~~~~~~~~.............#",
+	"#........##^pppppppppp..########################",
 	"################################################",
 ]
 
@@ -79,21 +79,21 @@ const OBJECTS: Array[String] = [
 	"................................................",
 	"................................................",
 	"................C.....R.........D...............",
-	".R..H......H..R.......o.........................",
+	"....H......H..........o.........................",
 	".N.W...............H............................",
 	".......L...W...I......Y.......................N.",
 	"...b...H.............L................H.........",
 	"............v.N...m.............................",
-	".KK.......U...G.AA...R..........................",
-	"....F.................X.Q..V............W...H...",
+	".KK.....R.U.R.G.AA...R..........................",
+	"....F...................Q..V............W...H...",
 	".KK..J..R.......................................",
 	"..h.............................................",
 	"......L.........................................",
-	"....H...K.............................H.......N.",
+	"....H...K.......H...H.................H.......N.",
 	".G..............................................",
 	"...P............................................",
 	".......o............................K.....R...C.",
-	".T....U.S.......................................",
+	".T....U.S..X....................................",
 	"................................................",
 ]
 
@@ -106,6 +106,7 @@ const ROOMS := [
 	["Dark Mine", Rect2i(16, 2, 14, 14), "stone"],
 	["Frozen Cistern", Rect2i(31, 2, 8, 9), "flat"],
 	["Chalk Quarry", Rect2i(39, 2, 8, 14), "stone"],
+	["The Ember Steps", Rect2i(11, 25, 13, 8), "stone"],
 	["Hall of Elements", Rect2i(21, 16, 26, 17), "flat"],
 ]
 
@@ -116,14 +117,28 @@ const DARK := [
 ]
 
 ## Walls of polished white marble: chalk can't stick to them (the flooded end
-## of the Chalk Quarry and the whole Hall of Elements)...
-const SLICK := [Rect2i(39, 7, 9, 5), Rect2i(24, 16, 24, 17)]
+## of the Chalk Quarry, the whole Hall of Elements and the Ember Steps, where
+## a chalk ledge would let you climb around the burning stones)...
+const SLICK := [Rect2i(39, 7, 9, 5), Rect2i(24, 16, 24, 17), Rect2i(10, 25, 15, 9)]
 ## ...except these patches of ordinary rough stone inside SLICK: the wall under
 ## the quarry's high walkway and the wall under the ice dam.
 const ROUGH := [Rect2i(43, 11, 3, 1), Rect2i(32, 16, 2, 2)]
 
 ## The basin that stays dry until the ice dam (D) melts.
 const DRY_BASIN := Rect2i(25, 17, 9, 15)
+
+## The Ember Steps, behind the riddle door: stone pillars across a pit of
+## embers, [top (column, height in metres, row), burning?]. A burning one throws
+## you off: put it out with water first. Each one is 2 m across, and they are
+## spaced so that you can't jump past one (see the tests): every burning stone
+## has to be put out on the way to the way out (the ledge in column 11).
+const FIRE_STEPS := [
+	[Vector3(19.4, 2.4, 31.0), true],
+	[Vector3(16.25, 2.4, 31.0), true],
+	[Vector3(13.1, 2.4, 31.0), true],
+]
+## The glowing embers at the bottom of that pit.
+const EMBER_PIT := Rect2i(11, 26, 11, 7)
 
 ## Flying books (moving platforms): [from, to, period (s), phase 0..1].
 ## Points are (column, height of the top in metres, row); columns and rows

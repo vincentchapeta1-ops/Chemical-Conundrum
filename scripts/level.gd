@@ -120,6 +120,7 @@ var cols := 0
 var _batch := Models.Batch.new()
 var _body: StaticBody3D
 var decor_cells := {}          # Vector2i -> true: cells with solid furniture
+var prop_shapes: Array[CollisionShape3D] = []   # the solid furniture's boxes (tests check none is a step up to a ledge)
 var _fill_rng := RandomNumberGenerator.new()
 static var _shelf_cache := {}
 
@@ -587,6 +588,7 @@ func _place_decor(info: Array, c: int, r: int, slide := 0.0, turn := 0.0) -> Tra
 		cs.shape = shape
 		cs.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, size.y / 2.0, 0))
 		_body.add_child(cs)
+		prop_shapes.append(cs)
 	return xf
 
 
