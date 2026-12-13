@@ -1,15 +1,22 @@
 class_name DarkZone
 extends Node3D
-## A place with no light at all (see LevelData.DARK). A flare potion thrown into
-## it lights every brazier inside and the darkness lifts for good.
+## A place with no light at all (see LevelData.DARK). A flare potion lights it
+## up for a few seconds wherever it bursts. A flare that bursts on (or right
+## next to) a brazier sets that brazier alight for good, and it lights up its
+## corner. Once every brazier burns, the darkness is gone.
 
+signal brazier_lit(zone_name: String)
 signal lit_up(zone_name: String)
+
+const GLOW_NEAR := 4.0        # full brazier light within this distance...
+const GLOW_FAR := 8.0         # ...fading to nothing here
 
 var zone_name := ""
 var rect: Rect2i
 var lit := false
 var level: Level
-var _braziers: Array = []   # [{pos, flame, light}]
+var braziers: Array[Brazier] = []
+var _told := false
 
 
 func setup(lv: Level, n: String, r: Rect2i) -> void:
@@ -19,7 +26,10 @@ func setup(lv: Level, n: String, r: Rect2i) -> void:
 	add_to_group("potion_target")
 	for cell in level.object_cells("B"):
 		if rect.has_point(cell):
-			_add_brazier(level.cell_pos(cell.x, cell.y) + _toward_walls(cell) * 0.62)
+			var b := Brazier.new()
+			add_child(b)
+			b.global_position = level.cell_pos(cell.x, cell.y) + _toward_walls(cell) * 0.62
+			braziers.append(b)
 
 
 ## Braziers stand against the walls (in a corner if there is one), out of the way.
@@ -39,119 +49,89 @@ func contains(p: Vector3) -> bool:
 	return rect.has_point(level.cell_at(p))
 
 
+func lit_count() -> int:
+	return braziers.filter(func(b): return b.lit).size()
+
+
 func obstacle() -> String:
 	return "dark"
 
 
-func aim_points(_kind: String) -> Array:
-	if lit:
+## Flares only home in on a brazier you are looking right at.
+func aim_cone() -> float:
+	return 20.0
+
+
+## ...and only from fairly close.
+func aim_range() -> float:
+	return 12.0
+
+
+func aim_points(kind: String) -> Array:
+	if lit or kind != "flare":
 		return []
-	return _braziers.map(func(b): return b["pos"] + Vector3(0, 1.0, 0))
+	var out := []
+	for b in braziers:
+		if not b.lit:
+			out.append(b.global_position + Vector3(0, 1.1, 0))
+	return out
 
 
-func hit(point: Vector3, _kind: String) -> bool:
+func hit(point: Vector3, kind: String) -> bool:
 	if lit:
 		return false
-	if rect.grow(1).has_point(level.cell_at(point)):
+	if _brazier_near(point) != null:
 		return true
-	for b in _braziers:
-		if (b["pos"] as Vector3).distance_to(point) < 2.5:
-			return true
-	return false
+	# Any other potion thrown into the dark: explain why it doesn't help.
+	return kind != "flare" and contains(point)
+
+
+func _brazier_near(point: Vector3) -> Brazier:
+	for b in braziers:
+		if not b.lit and b.near(point):
+			return b
+	return null
 
 
 func on_potion(k: String, point: Vector3) -> void:
 	if k != "flare":
 		GameState.toast.emit(GameState.WRONG["dark"].get(k, "Nothing happens."))
 		return
-	GameState.toast.emit("FLASH! Burning magnesium releases energy as brilliant LIGHT (and heat). The braziers catch fire, and the %s is lit!" % zone_name)
-	light_up(point)
-
-
-func light_up(from := Vector3.ZERO) -> void:
-	if lit:
+	var b := _brazier_near(point)
+	if b == null:
 		return
-	lit = true
-	remove_from_group("potion_target")
-	# A blinding flash where the flare burst...
-	if from != Vector3.ZERO:
-		var flash := OmniLight3D.new()
-		flash.light_color = Color(1, 1, 0.92)
-		flash.light_energy = 12.0
-		flash.omni_range = 16.0
-		add_child(flash)
-		flash.global_position = from + Vector3(0, 1.0, 0)
-		var tw := create_tween()
-		tw.tween_property(flash, "light_energy", 0.0, 1.8)
-		tw.tween_callback(flash.queue_free)
-	# ...then the braziers light one after another, nearest first.
-	var order := _braziers.duplicate()
-	order.sort_custom(func(a, b): return (a["pos"] as Vector3).distance_to(from) < (b["pos"] as Vector3).distance_to(from))
-	for i in order.size():
-		get_tree().create_timer(0.2 + i * 0.18).timeout.connect(_ignite.bind(order[i]))
-	lit_up.emit(zone_name)
+	b.ignite()
+	brazier_lit.emit(zone_name)
+	var n := lit_count()
+	if n == braziers.size():
+		lit = true
+		remove_from_group("potion_target")
+		GameState.toast.emit("Every brazier is burning. The whole %s is lit!" % zone_name)
+		lit_up.emit(zone_name)
+	elif not _told:
+		_told = true
+		GameState.toast.emit("FLASH! The burning magnesium sets the brazier alight. Its light stays, but only around it. (%d of %d braziers lit)" % [n, braziers.size()])
+	else:
+		GameState.toast.emit("Another brazier is burning! (%d of %d)" % [n, braziers.size()])
 
 
-func _ignite(b: Dictionary) -> void:
-	(b["flame"] as CPUParticles3D).emitting = true
-	(b["core"] as Node3D).visible = true
-	var light: OmniLight3D = b["light"]
-	light.visible = true
-	create_tween().tween_property(light, "light_energy", 2.6, 0.5)
-
-
-func _add_brazier(pos: Vector3) -> void:
-	var holder := Node3D.new()
-	add_child(holder)
-	holder.global_position = pos
-	var iron := Models.mat(Color(0.16, 0.15, 0.17))
-	holder.add_child(Models.cylinder(0.08, 0.9, iron, Vector3(0, 0.45, 0)))
-	holder.add_child(Models.cylinder(0.35, 0.08, iron, Vector3(0, 0.04, 0)))
-	holder.add_child(Models.cylinder(0.45, 0.3, iron, Vector3(0, 1.0, 0), 0.25))
-	holder.add_child(Models.cylinder(0.36, 0.05, Models.mat(Color(0.12, 0.1, 0.1)), Vector3(0, 1.14, 0)))
-	var body := StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var shape := CylinderShape3D.new()
-	shape.radius = 0.32
-	shape.height = 1.2
-	cs.shape = shape
-	cs.position.y = 0.6
-	body.add_child(cs)
-	holder.add_child(body)
-	var core := Models.sphere(0.28, Models.mat(Color(1.0, 0.85, 0.5), 4.0), Vector3(0, 1.25, 0))
-	core.scale = Vector3(1, 0.6, 1)
-	core.visible = false
-	holder.add_child(core)
-	var flame := CPUParticles3D.new()
-	flame.amount = 26
-	flame.lifetime = 0.7
-	flame.emitting = false
-	flame.position.y = 1.2
-	flame.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	flame.emission_sphere_radius = 0.22
-	flame.direction = Vector3.UP
-	flame.spread = 12
-	flame.gravity = Vector3.ZERO
-	flame.initial_velocity_min = 1.2
-	flame.initial_velocity_max = 2.0
-	flame.mesh = SphereMesh.new()
-	(flame.mesh as SphereMesh).radius = 0.12
-	(flame.mesh as SphereMesh).height = 0.24
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flame.material_override = m
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.95, 0.7, 1))
-	grad.set_color(1, Color(1.0, 0.3, 0.05, 0))
-	flame.color_ramp = grad
-	holder.add_child(flame)
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.8, 0.5)
-	light.light_energy = 0.0
-	light.omni_range = 11.0
-	light.position.y = 1.8
-	light.visible = false
-	holder.add_child(light)
-	_braziers.append({"pos": pos, "flame": flame, "light": light, "core": core})
+## How much brazier light reaches a point: 0 (pitch dark) to 1. A brazier only
+## counts if no wall is in the way.
+func light_level(p: Vector3, exclude: Array[RID] = []) -> float:
+	if lit:
+		return 1.0
+	var best := 0.0
+	var space := get_world_3d().direct_space_state
+	for b in braziers:
+		if not b.lit:
+			continue
+		var from := b.global_position + Vector3(0, 1.6, 0)
+		var d := from.distance_to(p)
+		if d > GLOW_FAR:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(from, p + Vector3(0, 1.0, 0))
+		q.exclude = exclude
+		if not space.intersect_ray(q).is_empty():
+			continue
+		best = maxf(best, clampf((GLOW_FAR - d) / (GLOW_FAR - GLOW_NEAR), 0.0, 1.0))
+	return best

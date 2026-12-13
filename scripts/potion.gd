@@ -1,18 +1,22 @@
 class_name Potion
 extends Node3D
-## A thrown potion. Flies in an arc to its target and bursts on the first thing it hits.
+## A thrown potion. Flies in an arc and bursts on the first thing it hits.
 
-signal landed(kind: String, point: Vector3)
+signal landed(kind: String, point: Vector3, normal: Vector3, collider: Object)
 
 const GRAVITY := 16.0
+const MAX_TIME := 3.0
 
 var kind := ""
 var _vel := Vector3.ZERO
 var _target := Vector3.ZERO
-var _time := 0.0
+var _time := 0.0              # 0 = free flight (until it hits something)
 var _t := 0.0
 var _exclude: Array[RID] = []
 var _flask: Node3D
+## Height of the open water under a point, or -INF (water has no collision,
+## so the potion has to check for it). Set by whoever throws it.
+var water_y := Callable()
 
 
 ## Throws from `from` so that the potion reaches `to`. Returns the flight time.
@@ -25,6 +29,21 @@ func launch(k: String, from: Vector3, to: Vector3, exclude: Array[RID]) -> float
 	_time = clampf(flat / 11.0, 0.35, 1.1)
 	_vel = (to - from) / _time
 	_vel.y += 0.5 * GRAVITY * _time
+	_dress()
+	return _time
+
+
+## Throws freely with a starting velocity: it lands wherever the arc takes it.
+func launch_free(k: String, from: Vector3, vel: Vector3, exclude: Array[RID]) -> void:
+	kind = k
+	_exclude = exclude
+	global_position = from
+	_vel = vel
+	_time = 0.0
+	_dress()
+
+
+func _dress() -> void:
 	var color: Color = GameState.POTIONS[kind]["color"]
 	_flask = Models.flask(color, 2.0)
 	_flask.scale = Vector3.ONE * 0.8
@@ -47,7 +66,6 @@ func launch(k: String, from: Vector3, to: Vector3, exclude: Array[RID]) -> float
 	glow.light_energy = 1.2
 	glow.omni_range = 3.0
 	add_child(glow)
-	return _time
 
 
 func _fade_curve() -> Curve:
@@ -59,23 +77,28 @@ func _fade_curve() -> Curve:
 
 func _physics_process(delta: float) -> void:
 	_t += delta
-	if _t >= _time:
-		_burst(_target)
+	if (_time > 0.0 and _t >= _time) or _t > MAX_TIME:
+		_burst(_target if _time > 0.0 else global_position, Vector3.UP, null)
 		return
 	var next := global_position + _vel * delta
 	_vel.y -= GRAVITY * delta
+	if water_y.is_valid():
+		var wy: float = water_y.call(next)
+		if next.y < wy:
+			_burst(Vector3(next.x, wy, next.z), Vector3.UP, null)
+			return
 	var q := PhysicsRayQueryParameters3D.create(global_position, next)
 	q.exclude = _exclude
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
-		_burst(hit["position"])
+		_burst(hit["position"], hit["normal"], hit["collider"])
 		return
 	global_position = next
 	_flask.rotation.x += delta * 9.0
 	_flask.rotation.z += delta * 4.0
 
 
-func _burst(point: Vector3) -> void:
+func _burst(point: Vector3, normal: Vector3, collider: Object) -> void:
 	set_physics_process(false)
 	global_position = point
 	_flask.visible = false
@@ -104,5 +127,5 @@ func _burst(point: Vector3) -> void:
 	flash.position.y = 0.4
 	add_child(flash)
 	create_tween().tween_property(flash, "light_energy", 0.0, 0.6)
-	landed.emit(kind, point)
+	landed.emit(kind, point, normal, collider)
 	get_tree().create_timer(1.2).timeout.connect(queue_free)

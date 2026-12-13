@@ -22,7 +22,28 @@ static func path(model: String) -> String:
 
 
 static func exists(model: String) -> bool:
-	return ResourceLoader.exists(path(model))
+	return _parts.has(model) or ResourceLoader.exists(path(model))
+
+
+## Adds a model built in code ("gen/..."), so Batch can draw many copies of it.
+## `list` is [[Mesh, Transform3D], ...] like parts() returns.
+static func register(model: String, list: Array) -> void:
+	_parts[model] = list
+
+
+static func registered(model: String) -> bool:
+	return _parts.has(model)
+
+
+## Joins simple meshes into one, so they cost one draw call.
+## `list` is [[PrimitiveMesh, Transform3D], ...].
+static func merged(list: Array, material: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for item in list:
+		st.append_from(item[0], 0, item[1])
+	st.set_material(material)
+	return st.commit()
 
 
 static func scene(model: String) -> PackedScene:
@@ -225,30 +246,37 @@ static func flask(color: Color, glow := 1.2) -> Node3D:
 ## Collects many copies of models, then draws each mesh with MultiMeshes,
 ## one per chunk of the castle so lights only have to reach nearby pieces.
 ## A "look" (e.g. "dark") draws the same model with a different material.
+## A color tints each copy, on materials that use vertex colors as albedo.
 class Batch:
 	const CHUNK := 16.0   # metres
-	var _xforms := {}     # "model|look|chunk" -> [model, look, Array[Transform3D]]
+	var _xforms := {}     # "model|look|chunk" -> [model, look, Array[Transform3D], Array[Color]]
 	var looks := {}       # look -> Material
 
-	func add(model: String, xf: Transform3D, look := "") -> void:
+	func add(model: String, xf: Transform3D, look := "", color := Color.WHITE) -> void:
 		var ck := Vector2i(floori(xf.origin.x / CHUNK), floori(xf.origin.z / CHUNK))
 		var key := "%s|%s|%d,%d" % [model, look, ck.x, ck.y]
 		if not _xforms.has(key):
-			_xforms[key] = [model, look, []]
+			_xforms[key] = [model, look, [], []]
 		_xforms[key][2].append(xf)
+		_xforms[key][3].append(color)
 
 	func build(parent: Node3D, shadows := true) -> void:
 		for key in _xforms:
 			var model: String = _xforms[key][0]
 			var look: String = _xforms[key][1]
 			var list: Array = _xforms[key][2]
+			var colors: Array = _xforms[key][3]
+			var tinted := colors.any(func(c): return c != Color.WHITE)
 			for part in Models.parts(model):
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = tinted
 				mm.mesh = part[0]
 				mm.instance_count = list.size()
 				for i in list.size():
 					mm.set_instance_transform(i, list[i] * part[1])
+					if tinted:
+						mm.set_instance_color(i, colors[i])
 				var mmi := MultiMeshInstance3D.new()
 				mmi.name = model.get_file()
 				mmi.multimesh = mm

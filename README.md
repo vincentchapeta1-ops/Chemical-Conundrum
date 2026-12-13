@@ -1,6 +1,6 @@
 # Chemical Conundrum
 
-A 3D educational adventure game made with **Godot 4.4**. You play an apprentice alchemist trapped in a castle. Collect ingredients and brew real chemical reactions at alchemy cauldrons. Each reaction gives you a potion for your **tool pouch** (or a pair of Fizz Boots). Throw the potions to change the world around you: put out fire, melt ice, light up dark mazes, freeze water into ice and build chalk blocks to climb. The game works on **iPads in Safari** (no app install needed), Chromebooks and computers.
+A 3D educational adventure game made with **Godot 4.4**. You play an apprentice alchemist trapped in a castle. Collect ingredients and brew real chemical reactions at alchemy cauldrons. Each reaction gives you a potion for your **tool pouch** (or a pair of Fizz Boots). Throw the potions to change the world around you: put out fire, melt ice, light braziers in a dark mine, freeze water into ice and splash chalk ledges onto walls to climb. The game works on **iPads in Safari** (no app install needed), Chromebooks and computers.
 
 ## How to play
 
@@ -13,7 +13,7 @@ A 3D educational adventure game made with **Godot 4.4**. You play an apprentice 
 | Choose a potion | 1–5, or click a slot in the pouch | Tap a slot in the pouch |
 | Throw the potion | F | THROW button |
 
-Throwing aims automatically at the nearest thing in front of you that a potion can affect. Potions refill themselves, so you can throw as many as you like. The wrong potion never breaks anything: the game explains why it didn't work.
+While a potion is selected, a ring shows where it will land, with dots along its arc. Turn to aim, and look up or down to throw farther or closer. When you face something the potion can affect (a wall of fire or ice, water to freeze, a brazier), the throw locks on to it and the ring pulses. Chalk never locks on: you place it yourself, and a ghost ledge shows where it will form (the ring turns red where chalk won't stick). Potions refill themselves, so you can throw as many as you like. The wrong potion never breaks anything: the game explains why it didn't work.
 
 ## Potions and what they do
 
@@ -22,9 +22,9 @@ Throwing aims automatically at the nearest thing in front of you that a potion c
 | Water Flask | 2H₂ + O₂ → 2H₂O | exothermic | a **wall of fire** |
 | Fizz Boots (worn, not thrown) | NaHCO₃ + CH₃COOH → NaCH₃COO + H₂O + CO₂ | endothermic | **double jump** up to high places |
 | Heat Potion | 4Fe + 3O₂ → 2Fe₂O₃ (rusting, like a hand warmer) | exothermic | a **wall of ice** |
-| Flare Potion | 2Mg + O₂ → 2MgO (burning magnesium) | exothermic, gives off light | a **pitch-dark maze**: it lights the braziers |
+| Flare Potion | 2Mg + O₂ → 2MgO (burning magnesium) | exothermic, gives off light | **the dark**: a few seconds of light where it lands, or a **brazier** it hits, which then keeps burning |
 | Frost Potion | Ba(OH)₂ + 2NH₄Cl → BaCl₂ + 2NH₃ + 2H₂O | endothermic | **water**: freezes it into slippery ice you can cross |
-| Chalk Potion | CaCl₂ + Na₂CO₃ → CaCO₃ + 2NaCl (a precipitate) | | the **floor**: hardens into a chalk block to climb on |
+| Chalk Potion | CaCl₂ + Na₂CO₃ → CaCO₃ + 2NaCl (a precipitate) | | a **rough stone wall**: hardens into a ledge where it hits (0.6 to 3 m above the floor; your newest 3 stay). It slides off polished marble. |
 
 ## The path through the castle (metroidvania-style)
 
@@ -32,14 +32,22 @@ Throwing aims automatically at the nearest thing in front of you that a potion c
 |---|---|---|---|
 | 1 | Alchemist's Workshop | | H₂ + O₂ → **Water Flask** |
 | 2 | Great Hall | water (fire wall) | baking soda + vinegar → **Fizz Boots** |
-| 3 | The Broken Stair | double jump (pillars over a chasm) | iron + O₂ in the gallery → **Heat Potion** |
+| 3 | The Broken Stair | double jump onto a pillar, then ride two **flying books** (they flap their covers) over the chasm | iron + O₂ in the gallery → **Heat Potion** |
 | 4 | Forge | heat (ice wall) | magnesium + O₂ → **Flare Potion** |
-| 5 | Dark Mine | flare (a dark maze full of chasms) | |
+| 5 | Dark Mine | flare: light its 5 braziers one by one. Stone rams shove you toward chasms and iron weights swing over a narrow bridge | |
 | 6 | Frozen Cistern | | Ba(OH)₂ + NH₄Cl → **Frost Potion** |
 | 7 | Chalk Quarry | frost (ice bridge over the water) | CaCl₂ + Na₂CO₃ → **Chalk Potion** |
-| 8 | Hall of Elements | chalk (a block below a ledge that's too high) | the final room |
+| 8 | Hall of Elements | chalk (a ledge below the walkway that's too high to jump) | the final room |
 
-**The Hall of Elements** needs everything, in order: water on a wall of fire, heat on a wall of ice, a flare in the pitch-dark Shadow Hall maze, frost on a moat, double jumps across pillars over a chasm, and a chalk block to climb up to the **Riddle Door**. Answer its riddles (chemical or physical change?) to escape into the sunlight.
+**The Hall of Elements** is one connected puzzle. The Riddle Door is up on a balcony across a big empty basin, and the hall's walls are polished marble that chalk can't stick to. To get there:
+
+1. Throw **chalk** at the one patch of rough stone, below a ledge with an **ice dam** in an old water pipe, and climb up.
+2. Melt the dam with **heat**: the water pours out and fills the basin.
+3. **Frost** a path of ice across the water to the island in the middle.
+4. On the island, light the coals under the steam grate with a **flare**,
+5. then throw **water** on the hot coals: it boils into a column of steam (a physical change) that carries you up to the balcony.
+
+Answer the **Riddle Door**'s riddles (chemical or physical change?) to escape into the sunlight.
 
 ## California NGSS alignment (Middle School, MS-PS1)
 
@@ -79,7 +87,9 @@ All chemistry content (substances, potions, reactions, questions, riddles and th
 
 The castle layout is text in **`scripts/level_data.gd`**: one character per 2 m × 2 m cell, with a legend at the top of the file.
 
-On top of the furniture drawn in that map, every room gets extra props along its walls (bookcases, tables with potion bottles, barrels, crates). The list for each room is `DRESSING` in **`scripts/level.gd`**. The props are placed automatically and never go next to doorways, chasms, water or puzzle objects, or near a ledge, so they can't block a path or be used as a step to skip a puzzle.
+On top of the furniture drawn in that map, every room gets extra props along its walls (bookcases, tables with potion bottles, barrels, crates). The list for each room is `DRESSING` in **`scripts/level.gd`**. The props are placed automatically and never go next to doorways, chasms, water or puzzle objects, or near a ledge, so they can't block a path or be used as a step to skip a puzzle. Bookcases fill their shelves with books, bottles and jars; the walls get oak beams and posts, little wall shelves (`WALL_SHELF_ROOMS`) and tall tapestries (`TAPESTRY_ROOMS`). None of these have collision, so they can't be climbed.
+
+Which walls are polished marble (no chalk ledges) is `SLICK` and `ROUGH` in `level_data.gd`; the flying books' paths are `BOOKS`.
 
 ## Project layout
 
@@ -93,7 +103,7 @@ tests/               automated play-through, screenshot tour, character gallery
 tools/               make_skins.py (apprentice skins), export_filter.py (smaller web export)
 ```
 
-Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, and checks each puzzle:
+Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims free throws with the landing ring, rides the flying books, dodges the rams and weights, and checks each puzzle:
 
 ```bash
 godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn

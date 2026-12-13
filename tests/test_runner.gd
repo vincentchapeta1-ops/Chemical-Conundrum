@@ -1,8 +1,9 @@
 extends Node
 ## Automated play-through. Run:  godot --headless --path . res://tests/test_runner.tscn
 ## Plays the whole castle with real movement physics: every lab stage, every
-## potion throw and obstacle, the double jump, the dark mazes, ice, chalk blocks
-## and the riddle door. Prints PASS/FAIL for each check.
+## potion throw and obstacle, the double jump, the flying books, the dark mine
+## and its hazards, ice, chalk ledges, the final hall and the riddle door.
+## Prints PASS/FAIL for each check.
 
 var main: Node3D
 var player: Player
@@ -47,6 +48,7 @@ func _place(c: int, r: int, yaw := 0.0) -> void:
 	player.global_position = pos + Vector3(0, 0.1, 0)
 	player.velocity = Vector3.ZERO
 	player.face(yaw)
+	player.pitch = -18.0
 	await _frames(15)
 
 
@@ -81,7 +83,10 @@ func _walk_to(target: Vector2i, max_frames := 300) -> bool:
 ## Runs and jumps toward a cell (jumping again in mid-air if `double`),
 ## steering in the air and stopping over the middle of the cell.
 func _jump_to(target: Vector2i, double := true) -> void:
-	var goal := lv.cell_pos(target.x, target.y)
+	await _jump_to_point(lv.cell_pos(target.x, target.y), double)
+
+
+func _jump_to_point(goal: Vector3, double := true) -> void:
 	var r0 := respawns
 	for f in 170:
 		var far := _steer(goal) > 0.3
@@ -181,11 +186,96 @@ func _zone(zone_name: String) -> DarkZone:
 	return null
 
 
-func _chalk_at(c: Vector2i) -> ChalkBlock:
-	for b in main._chalk:
-		if is_instance_valid(b) and lv.cell_at(b.global_position) == c:
+func _ledges() -> Array:
+	return main._chalk.filter(func(b): return is_instance_valid(b) and b.is_in_group("chalk"))
+
+
+## Turns the camera toward a point, like dragging to look around.
+func _face_toward(p: Vector3) -> void:
+	var d := p - player.global_position
+	player.yaw = rad_to_deg(atan2(-d.x, -d.z))
+	await _frames(2)
+
+
+## Aims a free throw the way a player does: turn toward the spot, then tilt
+## the camera until the landing ring sits on it. Returns how far off it is.
+func _aim_at(p: Vector3) -> float:
+	await _face_toward(p)
+	var best_pitch := player.pitch
+	var best := INF
+	var pitch := Player.CAM_MIN_PITCH
+	while pitch <= Player.CAM_MAX_PITCH:
+		player.pitch = pitch
+		var land: Vector3 = main.simulate(main.hand(), main.throw_velocity())["point"]
+		if land.distance_to(p) < best:
+			best = land.distance_to(p)
+			best_pitch = pitch
+		pitch += 0.5
+	player.pitch = best_pitch
+	await _frames(2)
+	return best
+
+
+## Runs and double jumps onto a flying book, steering after it.
+func _jump_onto_book(book: FlyingBook) -> bool:
+	var r0 := respawns
+	for f in 170:
+		var goal := book.position_in(0.25)
+		var far := _steer(goal) > 0.3
+		if far:
+			Input.action_press("move_forward")
+		else:
+			Input.action_release("move_forward")
+		if f == 1 or f == 21:
+			Input.action_press("jump")
+		elif f == 3 or f == 23:
+			Input.action_release("jump")
+		await get_tree().physics_frame
+		if (f > 10 and player.is_on_floor() and player.floor_body == book) or respawns != r0:
+			break
+	Input.action_release("move_forward")
+	Input.action_release("jump")
+	await _frames(5)
+	return player.floor_body == book and respawns == r0
+
+
+## Waits until a stone ram has just pulled back into the wall: then there is
+## 1.5 s before it slams out again.
+func _wait_for_ram(e: Pusher) -> void:
+	for f in 400:
+		if fmod(e._t + e.phase, Pusher.PERIOD) < 0.1:
+			return
+		await get_tree().physics_frame
+
+
+## Waits until a swinging weight has just swept past the walkway: then there is
+## over a second before it comes back.
+func _wait_for_swing(w: Pendulum) -> void:
+	for f in 400:
+		if absf(w._angle) > 8.0 and absf(w._angle) < 14.0 and signf(w._angle) == signf(w._speed):
+			return
+		await get_tree().physics_frame
+
+
+func _brazier_at(z: DarkZone, c: Vector2i) -> Brazier:
+	for b in z.braziers:
+		if lv.cell_at(b.global_position) == c:
 			return b
 	return null
+
+
+## Lights a brazier from where the player stands: look at it, throw a flare.
+func _light(b: Brazier) -> void:
+	await _face_toward(b.global_position)
+	await _throw("flare", 60)
+
+
+func _count(prefix: String) -> int:
+	var n := 0
+	for key: String in lv._batch._xforms:
+		if key.begins_with(prefix):
+			n += (lv._batch._xforms[key][2] as Array).size()
+	return n
 
 
 func _any_lamp_on() -> bool:
@@ -258,6 +348,7 @@ func _brew(ingredients: Array) -> Dictionary:
 
 func _run() -> void:
 	await _chemistry_checks()
+	_decor_checks()
 	await _workshop()
 	await _great_hall()
 	await _forge_and_mine()
@@ -281,6 +372,25 @@ func _chemistry_checks() -> void:
 				check(hot, "%s potion comes from an exothermic reaction" % r["id"])
 			if r.get("potion", "") == "frost":
 				check(not hot, "frost potion comes from an endothermic reaction")
+
+
+func _decor_checks() -> void:
+	var books := _count("gen/book|")
+	check(books > 300, "the bookcases and wall shelves are full of books (%d)" % books)
+	var bottles := 0
+	for i in Level.FLASK_COLORS.size():
+		bottles += _count("gen/flask-%d|" % i)
+	check(bottles > 30 and _count("gen/jar|") > 10, "...and potion bottles and jars (%d bottles)" % bottles)
+	check(_count("gen/wall-shelf|") >= 5, "wall shelves hang on the walls (%d)" % _count("gen/wall-shelf|"))
+	check(_count("gen/tapestry|") >= 8, "tapestries hang high on the walls (%d)" % _count("gen/tapestry|"))
+	check(_count("gen/oak|") > 100, "oak beams and posts frame the stone walls (%d)" % _count("gen/oak|"))
+	check(_count("retro/wall|marble|") > 50, "the last hall is built of polished marble")
+	check(lv.is_slick(24, 20) and lv.is_slick(26, 24) and not lv.is_slick(33, 17) and not lv.is_slick(23, 20),
+		"marble everywhere in the last hall except the rough stone by the ice dam")
+	check(lv.is_wall(22, 23) and lv.is_wall(23, 23), "the exit corridor is walled off from the Forge")
+	# Everything on a bookcase shelf stays inside the bookcase.
+	var shelves: Array = Level._shelves("furniture/bookcaseClosedWide")
+	check(shelves.size() == 3, "found the 3 shelves inside the wide bookcase")
 
 
 func _workshop() -> void:
@@ -333,11 +443,15 @@ func _workshop() -> void:
 	check(ui.pouch.visible and not GameState.ui_open, "the tool pouch shows on screen")
 
 	await _place(4, 26, 0.0)
+	await _frames(2)
+	check(main._marker.visible and main.aim.get("auto", false), "the aim ring locks on to the fire")
 	await _throw("water")
 	check(fire.is_open and GameState.flags.get("fire", 0) >= 1, "a thrown water potion puts out the fire")
 	check(GameState.potions.has("water"), "potions refill: water is still in the pouch")
 	await _hold(["move_forward"], 90)
 	check(player.global_position.z < 24 * 2.0, "walk through into the Great Hall (z=%.1f)" % player.global_position.z)
+
+
 
 
 func _great_hall() -> void:
@@ -353,11 +467,39 @@ func _great_hall() -> void:
 	check(r.get("id", "") == "fizz" and GameState.has_ability("double_jump"), "the fizz reaction gives Fizz Boots (double jump)")
 	check(GameState.potions == ["water"], "Fizz Boots are worn, not thrown")
 
+	# The Broken Stair: a pillar, then two flying books.
+	var lift: FlyingBook = main.books[0]
+	var glide: FlyingBook = main.books[1]
+	var a := glide.global_position
+	var flap: float = lift._left.rotation.z
+	await _frames(30)
+	check(glide.global_position.distance_to(a) > 0.3 and absf(lift._left.rotation.z - flap) > 0.01,
+		"the flying books move, flapping their covers")
 	await _place(2, 17, 0.0)
-	var ok := await _route([Vector2i(2, 15), Vector2i(5, 15), Vector2i(8, 15), Vector2i(11, 15), Vector2i(13, 15)], true)
-	check(ok and player.global_position.y > 4.7, "double jumps climb the Broken Stair to the gallery")
-	await _place(9, 12)
-	await _place(7, 13)
+	await _jump_to(Vector2i(2, 15))
+	check(_on(Vector2i(2, 15), 2.5), "a double jump reaches the first pillar")
+	for f in 400:
+		if lift.position_in(0.7).y < 2.6:
+			break
+		await get_tree().physics_frame
+	var ok := await _jump_onto_book(lift)
+	check(ok, "hop onto the book that flies up and down")
+	for f in 1200:
+		if lift.global_position.y > 6.0 and glide.position_in(0.8).x < 12.5:
+			break
+		await get_tree().physics_frame
+	check(player.global_position.y > 6.0 and player.floor_body == lift, "ride the book up (y=%.1f)" % player.global_position.y)
+	ok = await _jump_onto_book(glide)
+	check(ok, "leap across to the book gliding toward the gallery")
+	for f in 600:
+		if glide.position_in(0.8).x > 14.8:
+			break
+		await get_tree().physics_frame
+	await _jump_to(Vector2i(10, 12))
+	check(_on(Vector2i(10, 12), 5.0), "from the gliding book, jump to the gallery (y=%.2f)" % player.global_position.y)
+
+	await _place(11, 12)
+	await _place(12, 13)
 	check(GameState.has_item("Fe") and GameState.has_item("O2"), "picked up iron filings and oxygen in the gallery")
 	r = await _brew(["Fe", "O2"])
 	check(r.get("id", "") == "heat" and "heat" in GameState.potions, "rusting iron (4Fe + 3O2 -> 2Fe2O3) makes the Heat Potion")
@@ -388,13 +530,14 @@ func _forge_and_mine() -> void:
 	check(r.get("id", "") == "flare" and "flare" in GameState.potions, "burning magnesium makes the Flare Potion")
 
 	var mine := _zone("Dark Mine")
+	check(mine.braziers.size() == 5, "the Dark Mine has 5 braziers")
 	await _place(20, 17, 0.0)
 	await _walk_to(Vector2i(20, 15))
 	await _frames(60)
 	check(lv.room_at(player.global_position) == "Dark Mine" and main._dark > 0.9, "the Dark Mine is pitch dark")
 	check(not _any_lamp_on(), "lamps outside are switched off so no light leaks in")
 	var r0 := respawns
-	await _place(18, 12, 0.0)
+	await _place(24, 14, -90.0)
 	Input.action_press("move_forward")
 	for f in 90:
 		if respawns > r0:
@@ -403,17 +546,79 @@ func _forge_and_mine() -> void:
 	Input.action_release("move_forward")
 	await _frames(5)
 	check(respawns > r0 and not mine.contains(player.global_position), "in the dark you fall into a chasm and end up back outside")
+
 	await _place(20, 15, 0.0)
 	await _throw("heat")
-	check(not mine.lit, "a heat potion does not light up the mine")
-	await _throw("flare", 60)
-	check(mine.lit and GameState.flags.has("dark"), "a flare potion lights the braziers")
+	check(mine.lit_count() == 0, "a heat potion does not light anything")
+	# A flare on the floor: a few seconds of light, then dark again.
+	player.pitch = -45.0
+	await _throw("flare", 50)
+	check(main._flares.size() == 1 and main._dark < 0.3, "a flare on the floor lights up the dark (dark=%.2f)" % main._dark)
+	await _frames(240)
+	check(main._dark > 0.9 and mine.lit_count() == 0, "...for only a few seconds, and lights no brazier")
+	# A flare right on a brazier lights it for good.
+	await _light(_brazier_at(mine, Vector2i(19, 14)))
+	check(mine.lit_count() == 1 and _brazier_at(mine, Vector2i(19, 14)).lit, "a flare thrown at a brazier lights it")
+	await _place(19, 13, 0.0)
+	await _frames(60)
+	check(main._dark < 0.3 and main.is_safe_spot(player.global_position), "it stays light around the burning brazier (dark=%.2f)" % main._dark)
+	await _place(23, 14, -90.0)
+	await _light(_brazier_at(mine, Vector2i(26, 14)))
+	await _place(22, 12, 0.0)
+	await _light(_brazier_at(mine, Vector2i(22, 8)))
+	check(mine.lit_count() == 3 and not mine.lit, "3 of 5 braziers burn; the rest of the mine is still dark")
+
+	# Stone rams shove you into the chasm beside them.
+	var rams: Array = main.pushers
+	check(rams.size() == 3, "three stone rams guard the west passage")
+	var ram: Pusher = rams[2]
+	for f in 400:
+		var t := fmod(ram._t + ram.phase, Pusher.PERIOD)
+		if t > Pusher.REST - 0.45 and t < Pusher.REST - 0.35:
+			break
+		await get_tree().physics_frame
+	r0 = respawns
+	await _place(16, 12, 0.0)
+	for f in 90:
+		if respawns > r0:
+			break
+		await get_tree().physics_frame
+	check(respawns > r0, "a stone ram shoves you into the chasm")
+	check(main.is_safe_spot(GameState.checkpoint), "...and you come back where a brazier lights the way")
+	# Time the dash between rams.
+	await _place(16, 13, 0.0)
+	r0 = respawns
+	for i in [2, 1, 0]:
+		var e: Pusher = rams[i]
+		await _wait_for_ram(e)
+		await _walk_to(lv.cell_at(e.global_position) + Vector2i(0, -1))
+	await _walk_to(Vector2i(16, 4))
+	check(respawns == r0 and lv.cell_at(player.global_position) == Vector2i(16, 4), "dash past the rams while they are pulled back")
+	await _light(_brazier_at(mine, Vector2i(16, 2)))
+
+	# Swinging weights over the bridge.
+	var swings: Array = main.pendulums
+	check(swings.size() == 3, "three weights swing over the bridge")
+	r0 = respawns
+	await _place(21, 4, -90.0)
+	for f in 300:
+		if respawns > r0:
+			break
+		await get_tree().physics_frame
+	check(respawns > r0, "a swinging weight knocks you off the bridge")
+	await _place(20, 4, -90.0)
+	r0 = respawns
+	for w: Pendulum in swings:
+		await _wait_for_swing(w)
+		await _walk_to(lv.cell_at(w.global_position) + Vector2i(1, 0))
+	await _walk_to(Vector2i(29, 4))
+	check(respawns == r0 and lv.cell_at(player.global_position) == Vector2i(29, 4), "run under the weights between swings")
+	await _light(_brazier_at(mine, Vector2i(29, 2)))
+	check(mine.lit and GameState.flags.has("dark"), "with all 5 braziers burning, the whole mine is lit")
 	await _frames(60)
 	check(main._dark < 0.05 and _any_lamp_on(), "once lit, the mine is no longer dark")
-	var ok := await _route([Vector2i(20, 14), Vector2i(18, 14), Vector2i(18, 12), Vector2i(18, 10), Vector2i(22, 10),
-		Vector2i(22, 8), Vector2i(24, 8), Vector2i(24, 10), Vector2i(26, 10), Vector2i(26, 8), Vector2i(28, 8),
-		Vector2i(28, 6), Vector2i(24, 6), Vector2i(24, 4), Vector2i(29, 4), Vector2i(31, 4)])
-	check(ok and lv.room_at(player.global_position) == "Frozen Cistern", "with light you can jump the chasms and solve the maze")
+	var ok := await _walk_to(Vector2i(31, 4))
+	check(ok and lv.room_at(player.global_position) == "Frozen Cistern", "out of the mine into the Frozen Cistern")
 
 
 func _cistern() -> void:
@@ -428,7 +633,7 @@ func _cistern() -> void:
 	check(respawns > r0, "the water is too deep and cold to wade through")
 	var moat := _moat_at(Vector2i(34, 5))
 	await _place(33, 5, -90.0)
-	await _throw("heat", 60)
+	await _throw("heat", 90)
 	check(moat.frozen.is_empty(), "a heat potion does not freeze water")
 	await _throw("frost", 60)
 	check(moat.is_frozen(Vector2i(34, 5)), "a frost potion freezes the water into ice")
@@ -460,78 +665,136 @@ func _quarry() -> void:
 	await _place(44, 10, 180.0)
 	await _jump_to(Vector2i(44, 11))
 	check(player.global_position.y < 4.0, "the high ledge (5 m) is out of reach even with a double jump")
-	await _place(44, 8, 180.0)
+
+	# Chalk is never auto-aimed: it goes where the ring shows.
+	await _place(44, 6, 180.0)
+	await _aim_at(lv.cell_pos(44, 8))
+	check(main.aim.get("auto", true) == false and main.aim.has("ledge") and not main.aim["ledge"]["ok"],
+		"aiming chalk at the floor: a free throw, and the ring says no ledge")
 	await _throw("stone", 90)
-	var block := _chalk_at(Vector2i(44, 10))
-	check(block != null and absf(block.top() - 2.0) < 0.05, "the chalk potion hardens into a 2 m block on the marked spot")
+	check(_ledges().is_empty() and _toast().contains("floor"), "chalk on the floor just splats: it needs a wall")
+	# Four ledges on the east wall: only the newest three stay.
+	await _place(45, 5, -90.0)
+	for row in [3, 5, 7, 9]:
+		await _aim_at(Vector3(94.0, 2.0, row * 2.0 + 1.0))
+		await _throw("stone", 70)
+	check(_ledges().size() == 3, "only the newest %d chalk ledges stay (%d)" % [main.MAX_CHALK, _ledges().size()])
+	await _aim_at(Vector3(94.0, 2.2, 19.0))
+	await _throw("stone", 70)
+	var near := _ledges().filter(func(b): return (b as Node3D).global_position.distance_to(Vector3(94, 2, 19)) < 2.0)
+	check(near.size() == 1, "a new ledge replaces an old one in the same spot")
+
+	# The ledge under the high walkway.
+	await _place(44, 7, 180.0)
+	var off := await _aim_at(Vector3(89.0, 2.4, 22.0))
+	await _frames(2)
+	check(off < 0.5 and main.aim["ledge"]["ok"] and main._ghost.visible, "aiming at rough stone shows a ghost of the ledge (off by %.2f m)" % off)
+	await _throw("stone", 90)
+	var ledge: ChalkLedge = main._chalk.back()
+	check(is_instance_valid(ledge) and absf(ledge.top() - 2.4) < 0.4, "the chalk hardens into a ledge where it hit (top %.2f m)" % ledge.top())
 	await _place(44, 9, 180.0)
 	await _jump_to(Vector2i(44, 10))
-	check(_on(Vector2i(44, 10), 2.0), "you can stand on the chalk block (y=%.2f)" % player.global_position.y)
+	check(player.floor_body == ledge, "you can stand on the chalk ledge (y=%.2f)" % player.global_position.y)
 	await _jump_to(Vector2i(44, 11))
-	check(_on(Vector2i(44, 11), 5.0), "from the block, a double jump reaches the high ledge (y=%.2f)" % player.global_position.y)
+	check(_on(Vector2i(44, 11), 5.0), "from the ledge, a double jump reaches the high walkway (y=%.2f)" % player.global_position.y)
 	await _walk_to(Vector2i(44, 15))
 	await _walk_to(Vector2i(44, 17))
-	check(lv.room_at(player.global_position) == "Hall of Elements", "drop into the Hall of Elements")
+	check(lv.room_at(player.global_position) == "Hall of Elements", "into the Hall of Elements")
+	await _walk_to(Vector2i(44, 18))
+	await _frames(40)
 
 
 func _final_hall() -> void:
-	# A: wall of fire
-	var fire := _gate_at(39, 19)
-	await _place(41, 19, 90.0)
-	await _throw("heat")
-	check(not fire.is_open, "heat makes the fire worse, not better")
-	await _throw("water")
-	check(fire.is_open, "final hall: water puts out the fire")
-	# B: wall of ice
-	var ice := _gate_at(33, 19)
-	await _place(35, 19, 90.0)
-	await _throw("frost")
-	check(not ice.is_open, "frost does not melt ice")
-	await _throw("heat")
-	check(ice.is_open, "final hall: heat melts the ice")
-	# C: the Shadow Hall
-	var shadow := _zone("Shadow Hall")
-	await _walk_to(Vector2i(32, 19))
-	await _frames(60)
-	check(main._dark > 0.9, "the Shadow Hall is pitch dark")
-	await _throw("flare", 60)
-	check(shadow.lit, "final hall: a flare lights the Shadow Hall")
-	await _frames(40)
-	var ok := await _route([Vector2i(32, 21), Vector2i(30, 21), Vector2i(30, 19), Vector2i(30, 17), Vector2i(30, 16),
-		Vector2i(28, 16), Vector2i(28, 18), Vector2i(28, 20), Vector2i(28, 21), Vector2i(26, 21), Vector2i(26, 19),
-		Vector2i(26, 17), Vector2i(26, 16), Vector2i(24, 16), Vector2i(24, 18), Vector2i(24, 20), Vector2i(24, 23)])
-	check(ok, "through the Shadow Hall maze")
-	# D: freezing water
-	var moat := _moat_at(Vector2i(27, 25))
-	await _place(26, 25, -90.0)
-	await _freeze_path(moat, 26, 31, 25)
-	check(moat.is_frozen(Vector2i(31, 25)), "final hall: frost freezes a path over the water")
-	await _place(26, 25, -90.0)
-	ok = await _walk_to(Vector2i(34, 25), 400)
-	check(ok, "slide across the ice")
-	# E: pillars over the chasm (double jump)
-	ok = await _route([Vector2i(36, 25), Vector2i(39, 24), Vector2i(41, 26), Vector2i(43, 24), Vector2i(45, 24)], true)
-	check(ok, "final hall: double jumps across the pillars")
-	ok = await _route([Vector2i(45, 25), Vector2i(45, 26), Vector2i(45, 27), Vector2i(45, 28), Vector2i(45, 29), Vector2i(44, 29)])
-	await _frames(40)
-	check(ok and player.global_position.y < 0.3, "along the walkway and down")
-	# F: chalk block up to the riddle ledge
-	await _place(31, 31, 90.0)
+	var basin: Moat = main.dam.basin
+	check(basin != null and basin.dry, "the big basin in the Hall of Elements is empty")
+	# Marble walls: chalk won't stick.
+	await _place(40, 19, 0.0)
+	var n := _ledges().size()
+	await _aim_at(Vector3(81.0, 2.0, 34.0))
+	await _frames(2)
+	check(main.aim["ledge"]["why"] == "slick", "the ring turns red on the polished marble")
+	await _throw("stone", 80)
+	check(_ledges().size() == n and _toast().contains("marble"), "chalk slides off the marble walls")
+	# The basin is dry: nothing to freeze, and you can't cross it.
+	await _place(34, 24, 90.0)
+	await _throw("frost", 90)
+	check(basin.frozen.is_empty() and _toast().contains("empty"), "frost does nothing in the empty basin")
+	var r0 := respawns
+	await _hold(["move_forward"], 60)
+	await _frames(30)
+	check(respawns > r0, "drop into the deep empty basin and you have to start again")
+	# The ice dam is up on the ledge, out of reach of a throw from the floor.
+	await _place(35, 18, 0.0)
+	await _face_toward(main.dam.global_position + Vector3(0, 1.3, 0))
+	player.pitch = 10.0
+	await _throw("heat", 100)
+	check(not main.dam.is_melted, "a potion thrown from the floor can't reach the ice dam")
+	# 1) Chalk on the rough stone, 2) climb to the dam.
+	await _place(36, 17, 90.0)
+	await _aim_at(Vector3(68.0, 2.4, 35.0))
 	await _throw("stone", 90)
-	check(_chalk_at(Vector2i(29, 31)) != null, "final hall: a chalk block below the high ledge")
-	await _place(30, 31, 90.0)
-	await _jump_to(Vector2i(29, 31))
-	await _jump_to(Vector2i(28, 31))
-	check(_on(Vector2i(28, 31), 5.0), "climb the chalk block up to the ledge (y=%.2f)" % player.global_position.y)
-	await _walk_to(Vector2i(24, 30))
-	check(GameState.flags.has("fire") and GameState.flags.has("ice") and GameState.flags.has("dark") and GameState.flags.has("chalk"), \
+	var ledge: ChalkLedge = main._chalk.back()
+	check(is_instance_valid(ledge) and _toast().find("marble") < 0 and absf(ledge.global_position.x - 68.0) < 0.2,
+		"chalk sticks to the rough stone below the dam")
+	await _place(35, 17, 90.0)
+	await _jump_to_point(Vector3(68.7, 2.4, 35.0))
+	check(player.floor_body == ledge, "climb onto the chalk ledge")
+	await _jump_to_point(Vector3(66.5, 5.0, 35.5))
+	check(player.global_position.y > 4.8 and lv.cell_at(player.global_position).y == 17, "double jump up to the ice dam")
+	# 3) Heat melts the dam: water fills the basin.
+	await _face_toward(main.dam.global_position)
+	await _throw("water", 60)
+	check(not main.dam.is_melted, "water doesn't melt the dam")
+	await _throw("heat", 60)
+	check(main.dam.is_melted and GameState.flags.has("dam"), "the heat potion melts the ice dam")
+	await _frames(420)
+	check(not basin.dry, "the water pours out and fills the basin")
+	# 4) Frost: an ice path to the island.
+	await _place(34, 24, 90.0)
+	await _freeze_path(basin, 34, 29, 24)
+	check(basin.is_frozen(Vector2i(29, 24)), "freeze a path of ice to the island")
+	await _place(34, 24, 90.0)
+	var ok := await _walk_to(Vector2i(28, 24), 400)
+	check(ok, "slide over the ice to the island")
+	await _jump_to(Vector2i(26, 24))
+	check(player.global_position.y < 4.0, "the balcony is too high to jump to")
+	await _place(28, 24, 90.0)
+	n = _ledges().size()
+	await _aim_at(Vector3(54.0, 2.0, 49.0))
+	await _throw("stone", 80)
+	check(_ledges().size() == n, "and its marble wall won't take a chalk ledge")
+	# 5) Flare lights the coals, 6) water on the hot coals makes steam.
+	var top := main.vent.brazier.global_position + Vector3(0, 1.1, 0)
+	player.global_position = main.vent.global_position + Vector3(1.5, 0.1, 0)
+	player.face(90.0)
+	player.pitch = -18.0
+	await _frames(10)
+	await _aim_at(top)
+	await _throw("water", 60)
+	check(main.vent.steaming <= 0.0 and _toast().contains("cold"), "water on cold coals just drips through")
+	await _face_toward(top)
+	await _throw("flare", 60)
+	check(main.vent.brazier.lit, "a flare lights the coals under the grate")
+	await _face_toward(top)
+	await _throw("water", 30)
+	check(main.vent.steaming > 0.0 and GameState.flags.has("steam"), "water on the hot coals boils into steam")
+	for f in 240:
+		if player.global_position.y > 6.0:
+			break
+		await get_tree().physics_frame
+	check(player.global_position.y > 6.0, "the rising steam carries you up (y=%.1f)" % player.global_position.y)
+	await _walk_to(Vector2i(25, 24), 200)
+	await _frames(30)
+	check(_on(Vector2i(25, 24), 5.0), "step off the steam onto the balcony")
+	check(GameState.flags.has("fire") and GameState.flags.has("ice") and GameState.flags.has("dark") \
+		and GameState.flags.has("chalk") and GameState.flags.has("dam") and GameState.flags.has("steam"),
 		"every potion was needed on the way")
 
 	# The riddle door
-	await _place(24, 30, 90.0)
+	await _place(25, 24, 90.0)
 	await _hold(["move_forward"], 40)
-	check(player.global_position.x > 23 * 2.0 + 1.0, "the riddle door is shut (x=%.1f)" % player.global_position.x)
-	await _use(24, 30, 90.0)
+	check(player.global_position.x > 24 * 2.0 + 1.0, "the riddle door is shut (x=%.1f)" % player.global_position.x)
+	await _use(25, 24, 90.0)
 	check(GameState.ui_open, "the riddle door asks its riddles")
 	for i in GameState.RIDDLE_COUNT:
 		var rd: Dictionary = ui._riddles[ui._riddle_i]
@@ -542,8 +805,8 @@ func _final_hall() -> void:
 	_press("Continue")
 	await _frames(100)
 	check(ui.objective().contains("escape"), "the goal is now to escape")
-	await _place(24, 30, 90.0)
-	await _walk_to(Vector2i(21, 30), 200)
+	await _place(25, 24, 90.0)
+	await _walk_to(Vector2i(22, 24), 200)
 	await _frames(10)
 	check(main._won, "walked through the riddle door and escaped the castle!")
 	print("Completed reactions: ", GameState.completed, "  potions thrown: ", GameState.stats["throws"])
