@@ -1,6 +1,6 @@
 # Chemical Conundrum
 
-A 3D educational adventure game made with **Godot 4.4**. You play an apprentice alchemist trapped in a castle that has sealed itself with fire, ice and iron. Collect ingredients, brew real chemical reactions at alchemy cauldrons, and use what you make to break each barrier. The game works on **iPads in Safari** (no app install needed), Chromebooks and computers.
+A 3D educational adventure game made with **Godot 4.4**. You play an apprentice alchemist trapped in a castle. Collect ingredients and brew real chemical reactions at alchemy cauldrons. Each reaction gives you a potion for your **tool pouch** (or a pair of Fizz Boots). Throw the potions to change the world around you: put out fire, melt ice, light up dark mazes, freeze water into ice and build chalk blocks to climb. The game works on **iPads in Safari** (no app install needed), Chromebooks and computers.
 
 ## How to play
 
@@ -8,35 +8,55 @@ A 3D educational adventure game made with **Godot 4.4**. You play an apprentice 
 |---|---|---|
 | Move | WASD or arrow keys | Left thumb (a joystick appears where you touch) |
 | Look around | Drag with the mouse, or Q / R | Drag on the right side of the screen |
-| Jump | Space | JUMP button |
+| Jump (press again in mid-air with Fizz Boots) | Space | JUMP button |
 | Use / brew | E | USE button |
+| Choose a potion | 1–5, or click a slot in the pouch | Tap a slot in the pouch |
+| Throw the potion | F | THROW button |
+
+Throwing aims automatically at the nearest thing in front of you that a potion can affect. Potions refill themselves, so you can throw as many as you like. The wrong potion never breaks anything: the game explains why it didn't work.
+
+## Potions and what they do
+
+| Potion | Reaction | Energy | Use it on |
+|---|---|---|---|
+| Water Flask | 2H₂ + O₂ → 2H₂O | exothermic | a **wall of fire** |
+| Fizz Boots (worn, not thrown) | NaHCO₃ + CH₃COOH → NaCH₃COO + H₂O + CO₂ | endothermic | **double jump** up to high places |
+| Heat Potion | 4Fe + 3O₂ → 2Fe₂O₃ (rusting, like a hand warmer) | exothermic | a **wall of ice** |
+| Flare Potion | 2Mg + O₂ → 2MgO (burning magnesium) | exothermic, gives off light | a **pitch-dark maze**: it lights the braziers |
+| Frost Potion | Ba(OH)₂ + 2NH₄Cl → BaCl₂ + 2NH₃ + 2H₂O | endothermic | **water**: freezes it into slippery ice you can cross |
+| Chalk Potion | CaCl₂ + Na₂CO₃ → CaCO₃ + 2NaCl (a precipitate) | | the **floor**: hardens into a chalk block to climb on |
 
 ## The path through the castle (metroidvania-style)
 
-| # | Where | Ingredients | Reaction brewed | Unlocks |
-|---|---|---|---|---|
-| 1 | Master's Workshop | H₂, O₂ | 2H₂ + O₂ → 2H₂O | Water puts out the **wall of fire** |
-| 2 | Pantry (off the Great Hall) | baking soda, vinegar | NaHCO₃ + CH₃COOH → NaCH₃COO + H₂O + CO₂ | **Fizz Boots** (double jump) to reach the balcony |
-| 3 | Armory (upstairs) | iron filings, O₂ | 4Fe + 3O₂ → 2Fe₂O₃ | A **heat pack** melts the ice wall; the used pack leaves rust (Fe₂O₃) |
-| 4 | Forge (beyond the ice) | aluminum + the rust | Fe₂O₃ + 2Al → Al₂O₃ + 2Fe | **Molten iron** melts the iron portcullis |
-| 5 | Gatehouse | (none) | Riddle door: chemical vs. physical change | Escape! |
+| # | Where | You need | What you find |
+|---|---|---|---|
+| 1 | Alchemist's Workshop | | H₂ + O₂ → **Water Flask** |
+| 2 | Great Hall | water (fire wall) | baking soda + vinegar → **Fizz Boots** |
+| 3 | The Broken Stair | double jump (pillars over a chasm) | iron + O₂ in the gallery → **Heat Potion** |
+| 4 | Forge | heat (ice wall) | magnesium + O₂ → **Flare Potion** |
+| 5 | Dark Mine | flare (a dark maze full of chasms) | |
+| 6 | Frozen Cistern | | Ba(OH)₂ + NH₄Cl → **Frost Potion** |
+| 7 | Chalk Quarry | frost (ice bridge over the water) | CaCl₂ + Na₂CO₃ → **Chalk Potion** |
+| 8 | Hall of Elements | chalk (a block below a ledge that's too high) | the final room |
+
+**The Hall of Elements** needs everything, in order: water on a wall of fire, heat on a wall of ice, a flare in the pitch-dark Shadow Hall maze, frost on a moat, double jumps across pillars over a chasm, and a chalk block to climb up to the **Riddle Door**. Answer its riddles (chemical or physical change?) to escape into the sunlight.
 
 ## California NGSS alignment (Middle School, MS-PS1)
 
 | Standard | Where it appears in the game |
 |---|---|
-| **MS-PS1-1** Develop models to describe the atomic composition of simple molecules and extended structures | *Model the molecule* step: students build H₂O and Fe₂O₃ from atoms (CPK-colored ball model, with a distractor atom). |
-| **MS-PS1-2** Analyze and interpret data on the properties of substances before and after they interact to determine if a chemical reaction has occurred | *Observe* step (gas bubbles, molten metal and white powder as evidence of new substances), plus the **Riddle Door**: 4 random chemical-vs-physical change scenarios (rusting, melting, dissolving, burning, and more). |
-| **MS-PS1-5** Develop and use a model to describe how the total number of atoms does not change in a chemical reaction and thus mass is conserved | *Balance the equation* step for every reaction, with a live atom-count table (reactants vs. products). Plus a question on why an open cup loses mass when CO₂ escapes. |
-| **MS-PS1-6** Undertake a design project to construct, test, and modify a device that either releases or absorbs thermal energy by chemical processes | *Thermal energy* step: an animated thermometer shows the temperature change, and students classify it as exothermic or endothermic. The heat pack is a real hand-warmer reaction, and baking soda + vinegar is endothermic. |
+| **MS-PS1-1** Develop models to describe the atomic composition of simple molecules and extended structures | *Model the molecule* step: students build H₂O, Fe₂O₃ and CaCO₃ from atoms (CPK-colored ball model, with a distractor atom). Formulas with brackets, like Ba(OH)₂, are explained when you pick them up. |
+| **MS-PS1-2** Analyze and interpret data on the properties of substances before and after they interact to determine if a chemical reaction has occurred | *Observe* step: gas bubbles, a blinding light, a temperature drop and a solid precipitate as evidence of new substances. Plus the **Riddle Door**: 4 random chemical-vs-physical change scenarios. |
+| **MS-PS1-5** Develop and use a model to describe how the total number of atoms does not change in a chemical reaction and thus mass is conserved | *Balance the equation* step for every reaction, with a live atom-count table (reactants vs. products), and a question on why an open cup loses mass when CO₂ escapes. |
+| **MS-PS1-6** Undertake a design project to construct, test, and modify a device that either releases or absorbs thermal energy by chemical processes | *Thermal energy* step: an animated thermometer shows the temperature change and students classify it as exothermic or endothermic. Then they *use* the energy: exothermic potions melt ice, an endothermic one freezes water. The heat potion is the real hand-warmer reaction, and the frost potion is a classic classroom demonstration that freezes a wet flask to the table. |
 
-Every lab screen shows its standard code in the corner. Wrong answers explain the idea and let the student try again. Nothing is "game over".
+Every lab screen shows its standard code in the corner. Wrong answers explain the idea and let the student try again. Nothing is "game over": falling into a chasm or the freezing water just puts you back on solid ground.
 
 ## Opening the project
 
 1. Install **Godot 4.4** (standard version, not .NET) from https://godotengine.org/download
 2. Open Godot → **Import** → choose this folder's `project.godot`.
-3. The first import of the 3D models takes a few minutes. Press **F5** (▶) to play.
+3. The first import of the 3D models takes a minute or two. Press **F5** (▶) to play.
 
 ## Putting it on student iPads
 
@@ -49,32 +69,36 @@ Godot can export the game as a web page that runs in Safari.
    - **itch.io**: zip the contents of `build/web`, upload as an HTML game, and tick *"This file will be played in the browser"*.
 4. On an iPad, open the link in Safari, then **Share → Add to Home Screen** for a full-screen app icon.
 
-The download is about 30 MB, so it's best to have students open it once before class over good Wi-Fi.
+It's best to have students open the game once before class over good Wi-Fi, so the download is cached.
+
+**Using a new Kenney model?** The game loads models by name, so the export leaves out the ones the code doesn't mention (that keeps the download small). After you add a model to the code, run `python3 tools/export_filter.py` once to update the export settings.
 
 ## For teachers: changing the content
 
-All chemistry content (substances, facts, reactions, questions, riddles and gate messages) lives in **`scripts/game_state.gd`**. You can reword facts or add riddles without touching the rest of the code.
+All chemistry content (substances, potions, reactions, questions, riddles and the "wrong potion" explanations) lives in **`scripts/game_state.gd`**. You can reword facts or add riddles without touching the rest of the code.
 
 The castle layout is text in **`scripts/level_data.gd`**: one character per 2 m × 2 m cell, with a legend at the top of the file.
 
 ## Project layout
 
 ```
-assets/quaternius/   3D models (Quaternius, CC0)
+assets/kenney/       3D models from Kenney (CC0)
+assets/characters/   the two apprentices' skins (made by tools/make_skins.py)
 assets/fonts/        Noto Sans + DejaVu Sans (open font licenses)
 scenes/main.tscn     the game scene
 scripts/             game code (GDScript)
-tests/               automated play-through and screenshot tour
+tests/               automated play-through, screenshot tour, character gallery
+tools/               make_skins.py (apprentice skins), export_filter.py (smaller web export)
 ```
 
-Run the automated play-through (it plays the whole game and checks every puzzle):
+Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, and checks each puzzle:
 
-```
-godot --headless --path . res://tests/test_runner.tscn
+```bash
+godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn
 ```
 
 ## Credits
 
-- 3D models: **Quaternius** (https://quaternius.com): Fantasy Props MegaKit, Medieval Village MegaKit, Modular Character Outfits – Fantasy, Universal Base Characters, Universal Animation Library. Licensed **CC0**.
+- 3D models: **Kenney** (https://kenney.nl): Fantasy Town Kit 2.0, Retro Fantasy Kit, Furniture Kit and Animated Characters: Protagonists. Licensed **CC0**. The apprentices' skins are remixed from the Protagonists skins.
 - Fonts: **Noto Sans** (SIL Open Font License, `assets/fonts/NotoSans-OFL.txt`) and **DejaVu Sans** (`assets/fonts/DejaVu-LICENSE.txt`).
 - Engine: **Godot Engine** (MIT license).

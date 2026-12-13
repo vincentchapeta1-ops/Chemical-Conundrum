@@ -1,26 +1,56 @@
 class_name Models
 extends RefCounted
-## Helpers for the Quaternius models in res://assets/quaternius/ (all CC0).
+## Helpers for the Kenney models in res://assets/kenney/ (all CC0, www.kenney.nl).
+## A model is named "<kit>/<file>", for example "retro/wall" or "furniture/table".
 
-const DIR := "res://assets/quaternius/"
+const KITS := {
+	"town": "res://assets/kenney/GLB format/",         # Fantasy Town Kit 2.0
+	"retro": "res://assets/kenney/GLB format Retro/",  # Retro Fantasy Kit
+	"furniture": "res://assets/kenney/GLTF format/",   # Furniture Kit
+	"chara": "res://assets/kenney/GLB format Chara/",  # Animated Characters: Protagonists
+	"anim": "res://assets/kenney/GLB format Anime/",   # ...and their animations
+}
 
 static var _scenes := {}
 static var _parts := {}
 
 
+static func path(model: String) -> String:
+	var i := model.find("/")
+	return KITS.get(model.left(i), "res://") + model.substr(i + 1) + ".glb"
+
+
 static func exists(model: String) -> bool:
-	return ResourceLoader.exists(DIR + model + ".gltf") or ResourceLoader.exists(DIR + model + ".glb")
+	return ResourceLoader.exists(path(model))
 
 
 static func scene(model: String) -> PackedScene:
 	if not _scenes.has(model):
-		var p := DIR + model + ".gltf"
-		if not ResourceLoader.exists(p):
-			p = DIR + model + ".glb"
+		var p := path(model)
 		_scenes[model] = load(p) if ResourceLoader.exists(p) else null
 		if _scenes[model] == null:
 			push_warning("Model not found: " + model)
+		else:
+			var inst: Node = (_scenes[model] as PackedScene).instantiate()
+			_use_lighting(inst)
+			inst.free()
 	return _scenes[model]
+
+
+## Kenney's GLB files ask for unlit (flat) materials. Switch them to normal
+## lighting so lamps, shadows and the dark rooms work on them. The materials are
+## shared, so this fixes every copy of the model.
+static func _use_lighting(n: Node) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mesh := (n as MeshInstance3D).mesh
+		for i in mesh.get_surface_count():
+			var m := mesh.surface_get_material(i) as BaseMaterial3D
+			if m and m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+				m.roughness = 0.9
+				m.metallic_specular = 0.2
+	for c in n.get_children():
+		_use_lighting(c)
 
 
 static func instance(model: String) -> Node3D:
@@ -63,20 +93,6 @@ static func aabb(model: String) -> AABB:
 	return box
 
 
-## Tints every mesh of an instanced model with a flat (optionally glassy) color.
-static func tint(root: Node, color: Color, glass := false) -> void:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(color, 0.75 if glass else 1.0)
-	if glass:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 0.1
-		m.metallic_specular = 1.0
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = 0.35
-	_apply(root, m)
-
-
 static func _apply(n: Node, m: Material) -> void:
 	if n is MeshInstance3D:
 		(n as MeshInstance3D).material_override = m
@@ -106,6 +122,17 @@ static func mat(color: Color, emission := 0.0, alpha := 1.0) -> StandardMaterial
 	return m
 
 
+## A material that uses one of the Retro kit's pixel textures (cobblestone, planks...).
+static func textured(texture: String, tint := Color.WHITE, uv_scale := Vector3.ONE) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(KITS["retro"] + "Textures/" + texture + ".png")
+	m.albedo_color = tint
+	m.uv1_scale = uv_scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.roughness = 0.95
+	return m
+
+
 static func mesh_node(mesh: Mesh, material: Material, pos := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -114,18 +141,62 @@ static func mesh_node(mesh: Mesh, material: Material, pos := Vector3.ZERO) -> Me
 	return mi
 
 
-## Collects many copies of models, then draws each mesh with one MultiMesh.
-class Batch:
-	var _xforms := {}   # model -> Array[Transform3D]
+static func box(size: Vector3, material: Material, pos := Vector3.ZERO) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = size
+	return mesh_node(b, material, pos)
 
-	func add(model: String, xf: Transform3D) -> void:
-		if not _xforms.has(model):
-			_xforms[model] = []
-		_xforms[model].append(xf)
+
+static func cylinder(radius: float, height: float, material: Material, pos := Vector3.ZERO, top := -1.0) -> MeshInstance3D:
+	var c := CylinderMesh.new()
+	c.bottom_radius = radius
+	c.top_radius = radius if top < 0.0 else top
+	c.height = height
+	c.radial_segments = 16
+	c.rings = 1
+	return mesh_node(c, material, pos)
+
+
+static func sphere(radius: float, material: Material, pos := Vector3.ZERO) -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = radius
+	s.height = radius * 2.0
+	s.radial_segments = 16
+	s.rings = 8
+	return mesh_node(s, material, pos)
+
+
+## A little glass potion bottle with a cork, built from simple shapes.
+static func flask(color: Color, glow := 1.2) -> Node3D:
+	var root := Node3D.new()
+	var glass := mat(color, glow, 0.85)
+	glass.roughness = 0.15
+	root.add_child(sphere(0.17, glass, Vector3(0, 0.17, 0)))
+	root.add_child(cylinder(0.06, 0.16, glass, Vector3(0, 0.38, 0)))
+	root.add_child(cylinder(0.065, 0.07, mat(Color(0.55, 0.38, 0.22)), Vector3(0, 0.49, 0)))
+	return root
+
+
+## Collects many copies of models, then draws each mesh with MultiMeshes,
+## one per chunk of the castle so lights only have to reach nearby pieces.
+## A "look" (e.g. "dark") draws the same model with a different material.
+class Batch:
+	const CHUNK := 16.0   # metres
+	var _xforms := {}     # "model|look|chunk" -> [model, look, Array[Transform3D]]
+	var looks := {}       # look -> Material
+
+	func add(model: String, xf: Transform3D, look := "") -> void:
+		var ck := Vector2i(floori(xf.origin.x / CHUNK), floori(xf.origin.z / CHUNK))
+		var key := "%s|%s|%d,%d" % [model, look, ck.x, ck.y]
+		if not _xforms.has(key):
+			_xforms[key] = [model, look, []]
+		_xforms[key][2].append(xf)
 
 	func build(parent: Node3D, shadows := true) -> void:
-		for model in _xforms:
-			var list: Array = _xforms[model]
+		for key in _xforms:
+			var model: String = _xforms[key][0]
+			var look: String = _xforms[key][1]
+			var list: Array = _xforms[key][2]
 			for part in Models.parts(model):
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -134,7 +205,9 @@ class Batch:
 				for i in list.size():
 					mm.set_instance_transform(i, list[i] * part[1])
 				var mmi := MultiMeshInstance3D.new()
-				mmi.name = model
+				mmi.name = model.get_file()
 				mmi.multimesh = mm
+				if looks.has(look):
+					mmi.material_override = looks[look]
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				parent.add_child(mmi)

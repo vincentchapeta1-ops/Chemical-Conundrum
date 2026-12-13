@@ -9,6 +9,7 @@ var _t := 0.0
 
 func setup(key: String) -> void:
 	item_key = key
+	add_to_group("pickup")
 	var info: Dictionary = GameState.ITEMS[key]
 	var color: Color = info["color"]
 	var cs := CollisionShape3D.new()
@@ -21,15 +22,11 @@ func setup(key: String) -> void:
 	_visual = Node3D.new()
 	add_child(_visual)
 	if info["kind"] == "flask":
-		var b := Models.instance("Bottle_1")
-		b.scale = Vector3.ONE * 2.0
-		Models.tint(b, color, true)
-		_visual.add_child(b)
+		var f := Models.flask(color, 0.8)
+		f.scale = Vector3.ONE * 1.4
+		_visual.add_child(f)
 	else:
-		var b := Models.instance("Bag")
-		_visual.add_child(b)
-		var box := Models.aabb("Bag")
-		b.scale = Vector3.ONE * (0.6 / maxf(box.size.y, 0.01))
+		_visual.add_child(_jar(color))
 
 	# Glowing pedestal ring so pickups are easy to spot.
 	var ring := MeshInstance3D.new()
@@ -58,8 +55,20 @@ func setup(key: String) -> void:
 	light.light_energy = 1.0
 	light.omni_range = 3.0
 	light.position = Vector3(0, 0.8, 0)
+	light.add_to_group("lamp")
 	add_child(light)
 	body_entered.connect(_on_body_entered)
+
+
+## A glass jar of powder with a cork lid.
+func _jar(color: Color) -> Node3D:
+	var root := Node3D.new()
+	var glass := Models.mat(Color(0.85, 0.95, 1.0), 0.2, 0.45)
+	glass.roughness = 0.1
+	root.add_child(Models.cylinder(0.2, 0.42, glass, Vector3(0, 0.21, 0)))
+	root.add_child(Models.cylinder(0.17, 0.26, Models.mat(color, 0.5), Vector3(0, 0.14, 0)))
+	root.add_child(Models.cylinder(0.21, 0.08, Models.mat(Color(0.55, 0.38, 0.22)), Vector3(0, 0.46, 0)))
+	return root
 
 
 func _process(delta: float) -> void:

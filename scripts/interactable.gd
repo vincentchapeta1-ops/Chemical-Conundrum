@@ -33,6 +33,7 @@ func _light(color: Color, energy: float, rng: float, pos: Vector3) -> OmniLight3
 	l.light_energy = energy
 	l.omni_range = rng
 	l.position = pos
+	l.add_to_group("lamp")
 	add_child(l)
 	return l
 

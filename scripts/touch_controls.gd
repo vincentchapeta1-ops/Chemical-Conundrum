@@ -1,10 +1,12 @@
 class_name TouchControls
 extends Control
 ## iPad / phone controls: a floating joystick on the left half of the screen,
-## drag on the right half to look around, and JUMP / USE buttons.
+## drag on the right half to look around, and JUMP / USE / THROW buttons.
+## Taps on the potion pouch are left alone so they can choose a potion.
 
 var enabled := false
 var player: Player
+var pouch: Control
 var _buttons := []              # [{action, center, radius, label}]
 var _button_touch := {}         # touch index -> action
 var _stick_touch := -1
@@ -19,6 +21,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	enabled = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(_layout)
+	GameState.inventory_changed.connect(queue_redraw)
 	_layout()
 
 
@@ -31,6 +34,7 @@ func _layout() -> void:
 	_buttons = [
 		{"action": "jump", "center": Vector2(s.x - 120, s.y - 130), "radius": 85.0, "label": "JUMP"},
 		{"action": "interact", "center": Vector2(s.x - 300, s.y - 90), "radius": 62.0, "label": "USE"},
+		{"action": "throw", "center": Vector2(s.x - 140, s.y - 320), "radius": 66.0, "label": "THROW"},
 	]
 	queue_redraw()
 
@@ -40,6 +44,8 @@ func _input(event: InputEvent) -> void:
 		enabled = true
 		if event.pressed:
 			if not visible:
+				return
+			if pouch and pouch.visible and pouch.get_global_rect().grow(8).has_point(event.position):
 				return
 			var a := _button_at(event.position)
 			if a != "":
@@ -93,6 +99,8 @@ func _notification(what: int) -> void:
 
 func _button_at(pos: Vector2) -> String:
 	for b in _buttons:
+		if b["action"] == "throw" and GameState.potions.is_empty():
+			continue
 		if pos.distance_to(b["center"]) <= b["radius"] * 1.15:
 			return b["action"]
 	return ""
@@ -101,6 +109,8 @@ func _button_at(pos: Vector2) -> String:
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	for b in _buttons:
+		if b["action"] == "throw" and GameState.potions.is_empty():
+			continue
 		var held: bool = b["action"] in _button_touch.values()
 		var c: Vector2 = b["center"]
 		var r: float = b["radius"]

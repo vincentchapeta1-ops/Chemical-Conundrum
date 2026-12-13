@@ -2,16 +2,20 @@ class_name Player
 extends CharacterBody3D
 ## Third-person apprentice controller. Movement is relative to the camera.
 
-signal respawned
+signal respawned(fell_at: Vector3)
 
 const WALK_SPEED := 5.5
+const GROUND_ACCEL := 60.0
+const AIR_ACCEL := 30.0
+const ICE_ACCEL := 3.5            # slippery: slow to start, slow to stop
 const GRAVITY := 25.0
 const JUMP_VELOCITY := 9.5        # apex ≈ 1.8 m (one jump); two jumps ≈ 3.6 m
 const COYOTE_TIME := 0.12
 const CAM_DISTANCE := 5.5
-const CAM_HEIGHT := 1.45         # camera pivot above the feet (low enough for the upstairs rooms)
+const CAM_HEIGHT := 1.45         # camera pivot above the feet
 const CAM_MIN_PITCH := -60.0
 const CAM_MAX_PITCH := 10.0
+const FALL_LIMIT := -1.0         # below every floor: fell into a chasm or the water
 
 var look: Apprentice
 var cam_pivot: Node3D
@@ -23,6 +27,8 @@ var air_jumps_left := 0
 var coyote := 0.0
 var interactables: Array = []
 var touch_move := Vector2.ZERO     # set by on-screen joystick
+var on_ice := false
+var floor_body: Object = null      # what we are standing on
 var _fizz: CPUParticles3D
 var _was_on_floor := true
 var _frozen := 0.0
@@ -86,6 +92,18 @@ func face(dir_yaw_deg: float) -> void:
 	look.rotation.y = deg_to_rad(dir_yaw_deg) + PI
 
 
+## Turns the apprentice (not the camera) toward a point.
+func face_point(p: Vector3) -> void:
+	var d := p - global_position
+	if Vector2(d.x, d.z).length() > 0.1:
+		look.rotation.y = atan2(d.x, d.z)
+
+
+## Flat direction the camera looks along.
+func forward() -> Vector3:
+	return Vector3(-sin(deg_to_rad(yaw)), 0, -cos(deg_to_rad(yaw)))
+
+
 func rotate_camera(dx: float, dy: float) -> void:
 	yaw -= dx
 	pitch = clampf(pitch - dy, CAM_MIN_PITCH, CAM_MAX_PITCH)
@@ -115,8 +133,12 @@ func _physics_process(delta: float) -> void:
 	var dir := basis_y * Vector3(input.x, 0, input.y)
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	velocity.x = dir.x * WALK_SPEED
-	velocity.z = dir.z * WALK_SPEED
+	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
+	if on_ice and is_on_floor():
+		accel = ICE_ACCEL
+	var hv := Vector2(velocity.x, velocity.z).move_toward(Vector2(dir.x, dir.z) * WALK_SPEED, accel * delta)
+	velocity.x = hv.x
+	velocity.z = hv.y
 
 	if is_on_floor():
 		coyote = COYOTE_TIME
@@ -129,15 +151,16 @@ func _physics_process(delta: float) -> void:
 		if coyote > 0.0:
 			velocity.y = JUMP_VELOCITY
 			coyote = 0.0
-			look.play_once("jump", 1.5)
+			look.play_once("jump", 1.3)
 		elif air_jumps_left > 0:
 			air_jumps_left -= 1
 			velocity.y = JUMP_VELOCITY
 			_fizz.restart()
 			_fizz.emitting = true
-			look.play_once("jump", 1.5)
+			look.play_once("jump", 1.3)
 
 	move_and_slide()
+	_check_floor()
 
 	# Face the direction of travel
 	if dir.length() > 0.05:
@@ -145,19 +168,35 @@ func _physics_process(delta: float) -> void:
 		look.rotation.y = lerp_angle(look.rotation.y, target, 12.0 * delta)
 
 	# Animation state
+	var speed := Vector2(velocity.x, velocity.z).length()
 	if not is_on_floor():
 		if velocity.y < 0.0:
 			look.play("fall")
 	elif not _was_on_floor:
-		look.play_once("land", 1.5)
-	elif dir.length() > 0.05:
-		look.play("run" if dir.length() > 0.6 else "walk")
+		look.play_once("land")
+	elif speed > 0.3 and dir.length() > 0.05:
+		look.play("run" if speed > 3.5 else "walk")
 	else:
 		look.play("idle")
 	_was_on_floor = is_on_floor()
 
-	if global_position.y < -10.0:
+	if global_position.y < FALL_LIMIT:
 		respawn()
+
+
+## What are we standing on? Ice makes us slide.
+func _check_floor() -> void:
+	on_ice = false
+	floor_body = null
+	if not is_on_floor():
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > 0.6:
+			floor_body = c.get_collider()
+			if floor_body is Node and (floor_body as Node).is_in_group("ice"):
+				on_ice = true
+			return
 
 
 func _process(delta: float) -> void:
@@ -168,15 +207,16 @@ func _process(delta: float) -> void:
 
 
 ## Short animation + freeze while using something.
-func act(kind := "interact") -> void:
+func act(kind := "interact", freeze := 0.6) -> void:
 	look.play_once(kind)
-	_frozen = 0.6
+	_frozen = freeze
 
 
 func respawn() -> void:
+	var fell_at := global_position
 	global_position = GameState.checkpoint
 	velocity = Vector3.ZERO
-	respawned.emit()
+	respawned.emit(fell_at)
 
 
 func snap_camera() -> void:
