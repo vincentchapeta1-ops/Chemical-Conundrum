@@ -221,13 +221,13 @@ func objective() -> String:
 	if not "fizz" in done:
 		return "brew something in the Great Hall that helps you jump"
 	if not "heat" in done:
-		return "double jump up the Broken Stair to the gallery"
+		return "ride the flying books up the Broken Stair to the gallery"
 	if f.get("ice", 0) < 1:
 		return "melt the wall of ice with a potion that RELEASES heat"
 	if not "flare" in done:
 		return "brew a new potion in the Forge"
 	if not v.has("Frozen Cistern"):
-		return "light up the Dark Mine with a potion that makes LIGHT"
+		return "cross the Dark Mine: land flares ON its braziers to light the way"
 	if not "frost" in done:
 		return "brew a potion in the Frozen Cistern"
 	if not v.has("Chalk Quarry"):
@@ -235,9 +235,13 @@ func objective() -> String:
 	if not "stone" in done:
 		return "brew a potion in the Chalk Quarry"
 	if not v.has("Hall of Elements"):
-		return "make a chalk block below the high ledge, then climb"
+		return "throw chalk at the wall below the high ledge, then climb"
+	if not f.has("dam"):
+		return "climb to the ice dam (chalk sticks to the ROUGH stone) and melt it"
+	if not f.has("steam"):
+		return "freeze a path to the island, light the grate's coals, then pour on water"
 	if not f.has("riddles"):
-		return "use EVERY potion to reach the riddle door"
+		return "ride the steam up to the balcony and the riddle door"
 	return "escape into the sunlight!"
 
 

@@ -90,6 +90,21 @@ const FLASK_COLORS := [Color(0.3, 0.8, 1.0), Color(1.0, 0.45, 0.2), Color(0.5, 1
 	Color(0.85, 0.4, 1.0), Color(1.0, 0.9, 0.3)]
 ## Rooms that get banners between their torches.
 const BANNER_ROOMS := ["Great Hall", "Forge", "Hall of Elements", "Frozen Cistern"]
+## Rooms with little wall shelves of books and bottles: chance per free wall.
+const WALL_SHELF_ROOMS := {"Alchemist's Workshop": 0.8, "Great Hall": 0.45, "Forge": 0.35,
+	"Frozen Cistern": 0.3, "Chalk Quarry": 0.3}
+## Rooms with tall tapestries high on the walls.
+const TAPESTRY_ROOMS := ["Great Hall", "Hall of Elements", "The Broken Stair", "Forge",
+	"Frozen Cistern", "Alchemist's Workshop"]
+## Rooms with oak beams and posts on their stone walls (not the marble hall).
+const TIMBER_ROOMS := ["Alchemist's Workshop", "Great Hall", "The Broken Stair", "Forge",
+	"Frozen Cistern", "Chalk Quarry"]
+const BEAM_Y := 4.0            # the wall beam runs just above the doorway arches
+const BOOK_COLORS := [Color(0.55, 0.12, 0.12), Color(0.14, 0.24, 0.5), Color(0.16, 0.38, 0.2),
+	Color(0.42, 0.22, 0.48), Color(0.5, 0.33, 0.16), Color(0.22, 0.19, 0.17), Color(0.66, 0.52, 0.26)]
+const TAPESTRY_COLORS := [Color(0.5, 0.08, 0.1), Color(0.1, 0.18, 0.45), Color(0.1, 0.32, 0.18),
+	Color(0.32, 0.12, 0.42)]
+const JAR_COLORS := [Color(0.5, 0.7, 0.4), Color(0.75, 0.55, 0.25), Color(0.55, 0.6, 0.7), Color(0.7, 0.3, 0.25)]
 
 const NEIGHBORS_8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -105,6 +120,8 @@ var cols := 0
 var _batch := Models.Batch.new()
 var _body: StaticBody3D
 var decor_cells := {}          # Vector2i -> true: cells with solid furniture
+var _fill_rng := RandomNumberGenerator.new()
+static var _shelf_cache := {}
 
 
 func build() -> void:
@@ -116,6 +133,12 @@ func build() -> void:
 	_batch.looks["deep"] = Models.textured("cobblestone", Color(0.3, 0.3, 0.36))
 	_batch.looks["rock"] = Models.mat(Color(0.56, 0.54, 0.52))
 	_batch.looks["wood"] = Models.textured("planks", Color(0.8, 0.62, 0.48))
+	var marble := Models.textured("cobblestone", Color(0.93, 0.94, 1.0))
+	marble.roughness = 0.12
+	marble.metallic_specular = 1.0
+	_batch.looks["marble"] = marble
+	_fill_rng.seed = 4242
+	_make_gen_models()
 	_build_collision()
 	_build_floors()
 	_build_blocks()
@@ -142,6 +165,17 @@ func is_water(c: int, r: int) -> bool:
 
 func is_pit(c: int, r: int) -> bool:
 	return ch(c, r) == "p"
+
+
+## Polished marble (LevelData.SLICK): chalk can't stick to these walls.
+func is_slick(c: int, r: int) -> bool:
+	for rect: Rect2i in LevelData.ROUGH:
+		if rect.has_point(Vector2i(c, r)):
+			return false
+	for rect: Rect2i in LevelData.SLICK:
+		if rect.has_point(Vector2i(c, r)):
+			return true
+	return false
 
 
 ## Can you stand here (a floor that isn't a chasm or water)?
@@ -189,6 +223,18 @@ func wall_side(c: int, r: int) -> Vector2i:
 		if is_wall(c + d.x, r + d.y) or height(c + d.x, r + d.y) > height(c, r) + 0.1:
 			return d
 	return Vector2i.ZERO
+
+
+## For a dead end (one way out): the direction of the wall facing that way out.
+## Otherwise the same as wall_side().
+func dead_end_side(c: int, r: int) -> Vector2i:
+	var open := []
+	for d in NEIGHBORS_4:
+		if not is_wall(c + d.x, r + d.y) and absf(height(c + d.x, r + d.y) - height(c, r)) < 0.1:
+			open.append(d)
+	if open.size() == 1:
+		return -open[0]
+	return wall_side(c, r)
 
 
 ## Groups of touching water cells: [[Vector2i, ...], ...]
@@ -340,8 +386,13 @@ func _stack(c: int, r: int, top: float, bottom: float, window_dir := Vector2i.ZE
 			xf = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(S, y - bottom, S)),
 				Vector3(c * CELL + CELL / 2.0, bottom, r * CELL + CELL / 2.0))
 		# Stone below the floor (the sides of chasms and water) is dark, so
-		# a chasm reads as a deep hole.
-		_batch.add(model, xf, "deep" if y <= 0.5 else "")
+		# a chasm reads as a deep hole. The last hall is polished marble.
+		var look := ""
+		if is_slick(c, r):
+			look = "marble"
+		elif y <= 0.5:
+			look = "deep"
+		_batch.add(model, xf, look)
 		y = base
 
 
@@ -414,6 +465,10 @@ func _build_decor() -> void:
 					_torch(edge + Vector3(0, 2.6, 0), d)
 				elif n % 6 == 3 and room_of(Vector2i(c, r)) in BANNER_ROOMS and not _near_doorway(c, r):
 					_banner(c, r, d)
+				elif n % 6 in [2, 4] and not decor_cells.has(Vector2i(c, r)) and not _near_doorway(c, r) \
+						and _fill_rng.randf() < WALL_SHELF_ROOMS.get(room_of(Vector2i(c, r)), 0.0):
+					_wall_shelf(c, r, d)
+	_dress_walls()
 
 
 ## Furniture along the walls (see DRESSING). Row by row, so each piece already
@@ -489,9 +544,7 @@ func _put_on_top(model: String, sc: float, base: Transform3D, size: Vector3, i: 
 	var z := rng.randf_range(-0.2, 0.2) * size.z
 	var xf := base * Transform3D(Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)), Vector3(x, size.y, z))
 	if model == "flask":
-		var bottle := Models.flask(FLASK_COLORS[rng.randi() % FLASK_COLORS.size()], 0.6)
-		bottle.transform = xf.scaled_local(Vector3.ONE * 0.7)
-		add_child(bottle)
+		_batch.add("gen/flask-%d" % (rng.randi() % FLASK_COLORS.size()), xf.scaled_local(Vector3.ONE * 0.7))
 		return
 	var box := Models.aabb(model)
 	var centre := box.get_center() * sc
@@ -522,7 +575,12 @@ func _place_decor(info: Array, c: int, r: int, slide := 0.0, turn := 0.0) -> Tra
 	var xf := Transform3D(Basis(Vector3.UP, yaw + turn), pos)
 	var centre := box.get_center() * sc
 	var look: String = info[4] if info.size() > 4 else ""
-	_batch.add(model, xf * Transform3D(Basis.from_scale(Vector3.ONE * sc), -Vector3(centre.x, box.position.y * sc, centre.z)), look)
+	var model_xf := xf * Transform3D(Basis.from_scale(Vector3.ONE * sc), -Vector3(centre.x, box.position.y * sc, centre.z))
+	_batch.add(model, model_xf, look)
+	if model.begins_with("furniture/bookcase") and not model.ends_with("Doors"):
+		for shelf: Array in _shelves(model):
+			var corner := model_xf * Vector3(shelf[2], shelf[0], shelf[4])
+			_fill_shelf(Transform3D(xf.basis, corner), (shelf[3] - shelf[2]) * sc, shelf[1] * sc, (shelf[5] - shelf[4]) * sc)
 	if info[3]:
 		decor_cells[Vector2i(c, r)] = true
 		var cs := CollisionShape3D.new()
@@ -580,3 +638,284 @@ func _hanging_lamp(floor_pos: Vector3) -> void:
 	light.position = p + Vector3(0, -0.5, 0)
 	light.add_to_group("lamp")
 	add_child(light)
+
+
+# ------------------------------------------------------------------ shelves and walls
+
+## Small things built in code and drawn in batches like the Kenney models:
+## books, bottles, jars, a wall shelf, oak beams and tapestries.
+static func _make_gen_models() -> void:
+	if Models.registered("gen/book"):
+		return
+	var one := Transform3D.IDENTITY
+	var I := Basis.IDENTITY
+	var gold := Models.mat(Color(0.85, 0.66, 0.28))
+	gold.metallic = 0.6
+	gold.roughness = 0.4
+	var tinted := Models.mat(Color.WHITE)       # takes each copy's own color
+	tinted.vertex_color_use_as_albedo = true
+	tinted.vertex_color_is_srgb = true
+	tinted.roughness = 0.85
+	var glassy := Models.mat(Color.WHITE)
+	glassy.vertex_color_use_as_albedo = true
+	glassy.vertex_color_is_srgb = true
+	glassy.roughness = 0.15
+	glassy.metallic_specular = 0.9
+	var cork := Models.mat(Color(0.55, 0.38, 0.22))
+	var iron := Models.mat(Color(0.18, 0.17, 0.19))
+	iron.metallic = 0.5
+	iron.roughness = 0.5
+	var oak := Models.textured("planks", Color(0.52, 0.38, 0.28))
+	oak.uv1_triplanar = true
+	oak.uv1_world_triplanar = true
+	oak.uv1_scale = Vector3.ONE * 0.6
+	# A book: a unit box standing on y = 0 (each copy is scaled to its size),
+	# spine toward +Z with two gilt bands.
+	Models.register("gen/book", [
+		[Models.merged([[_bm(Vector3.ONE), Transform3D(I, Vector3(0, 0.5, 0))]], tinted), one],
+		[Models.merged([[_bm(Vector3(1.06, 0.05, 0.04)), Transform3D(I, Vector3(0, 0.15, 0.5))],
+			[_bm(Vector3(1.06, 0.05, 0.04)), Transform3D(I, Vector3(0, 0.85, 0.5))]], gold), one],
+	])
+	# Potion bottles, one model per color so each can glow its own color.
+	for i in FLASK_COLORS.size():
+		var glass := Models.mat(FLASK_COLORS[i], 0.6)
+		glass.roughness = 0.15
+		glass.metallic_specular = 0.9
+		Models.register("gen/flask-%d" % i, [
+			[Models.merged([[_sphere(0.17), Transform3D(I, Vector3(0, 0.17, 0))],
+				[_cyl(0.06, 0.06, 0.16), Transform3D(I, Vector3(0, 0.38, 0))]], glass), one],
+			[Models.merged([[_cyl(0.065, 0.065, 0.07), Transform3D(I, Vector3(0, 0.49, 0))]], cork), one],
+		])
+	# A jar of ingredients with a wooden lid.
+	Models.register("gen/jar", [
+		[Models.merged([[_cyl(0.1, 0.1, 0.22), Transform3D(I, Vector3(0, 0.11, 0))]], glassy), one],
+		[Models.merged([[_cyl(0.108, 0.108, 0.05), Transform3D(I, Vector3(0, 0.245, 0))],
+			[_sphere(0.03), Transform3D(I, Vector3(0, 0.28, 0))]], cork), one],
+	])
+	# A shelf on two iron brackets: origin on the wall, top of the board at
+	# y = 0, sticking out toward +Z.
+	var bracket := Basis(Vector3.RIGHT, -0.8)
+	Models.register("gen/wall-shelf", [
+		[Models.merged([[_bm(Vector3(1.6, 0.07, 0.36)), Transform3D(I, Vector3(0, -0.035, 0.18))]], oak), one],
+		[Models.merged([
+			[_bm(Vector3(0.05, 0.34, 0.04)), Transform3D(I, Vector3(-0.6, -0.24, 0.02))],
+			[_bm(Vector3(0.05, 0.34, 0.04)), Transform3D(I, Vector3(0.6, -0.24, 0.02))],
+			[_bm(Vector3(0.05, 0.04, 0.42)), Transform3D(bracket, Vector3(-0.6, -0.22, 0.16))],
+			[_bm(Vector3(0.05, 0.04, 0.42)), Transform3D(bracket, Vector3(0.6, -0.22, 0.16))]], iron), one],
+	])
+	# An oak beam: a unit box each copy stretches.
+	Models.register("gen/oak", [[Models.merged([[_bm(Vector3.ONE), one]], oak), one]])
+	# A tapestry hanging from a rod at the origin, front toward +Z, with a
+	# golden potion flask on it.
+	Models.register("gen/tapestry", [
+		[Models.merged([
+			[_bm(Vector3(1.3, 2.9, 0.03)), Transform3D(I, Vector3(0, -1.5, 0.03))],
+			[_prism(Vector3(1.3, 0.45, 0.03)), Transform3D(Basis(Vector3.BACK, PI), Vector3(0, -3.175, 0.03))]], tinted), one],
+		[Models.merged([
+			[_bm(Vector3(0.06, 2.9, 0.04)), Transform3D(I, Vector3(-0.6, -1.5, 0.035))],
+			[_bm(Vector3(0.06, 2.9, 0.04)), Transform3D(I, Vector3(0.6, -1.5, 0.035))],
+			[_bm(Vector3(1.3, 0.07, 0.04)), Transform3D(I, Vector3(0, -0.12, 0.035))],
+			[_bm(Vector3(1.3, 0.07, 0.04)), Transform3D(I, Vector3(0, -2.88, 0.035))],
+			[_cyl(0.3, 0.3, 0.04), Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(0, -1.8, 0.04))],
+			[_bm(Vector3(0.16, 0.4, 0.04)), Transform3D(I, Vector3(0, -1.36, 0.04))],
+			[_bm(Vector3(0.3, 0.07, 0.04)), Transform3D(I, Vector3(0, -1.15, 0.04))],
+			[_sphere(0.06), Transform3D(I, Vector3(0, -3.4, 0.03))],
+			[_cyl(0.035, 0.035, 1.5), Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3(0, 0, 0.06))],
+			[_sphere(0.06), Transform3D(I, Vector3(-0.76, 0, 0.06))],
+			[_sphere(0.06), Transform3D(I, Vector3(0.76, 0, 0.06))]], gold), one],
+	])
+
+
+static func _bm(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+static func _cyl(bottom: float, top: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.bottom_radius = bottom
+	c.top_radius = top
+	c.height = h
+	c.radial_segments = 12
+	c.rings = 1
+	return c
+
+
+static func _sphere(r: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 12
+	s.rings = 6
+	return s
+
+
+static func _prism(size: Vector3) -> PrismMesh:
+	var p := PrismMesh.new()
+	p.size = size
+	return p
+
+
+## The shelves inside a bookcase model, found from its flat faces: a floor
+## facing up with a shelf board facing down a little above it.
+## Returns [[floor y, clear height, x0, x1, z0, z1], ...] in model units.
+static func _shelves(model: String) -> Array:
+	if _shelf_cache.has(model):
+		return _shelf_cache[model]
+	var ups := {}
+	var downs := {}
+	for part in Models.parts(model):
+		var xf: Transform3D = part[1]
+		var f := (part[0] as Mesh).get_faces()
+		for i in range(0, f.size(), 3):
+			var a: Vector3 = xf * f[i]
+			var b: Vector3 = xf * f[i + 1]
+			var c: Vector3 = xf * f[i + 2]
+			var n := (c - a).cross(b - a)    # Godot's front faces wind clockwise
+			if n.length() < 1e-9:
+				continue
+			n = n.normalized()
+			if absf(n.y) < 0.95:
+				continue
+			var key := snappedf(a.y, 0.005)
+			var into: Dictionary = ups if n.y > 0.0 else downs
+			var box: AABB = into.get(key, AABB(a, Vector3.ZERO))
+			into[key] = box.expand(a).expand(b).expand(c)
+	var out := []
+	for y: float in ups:
+		var above := INF
+		for y2: float in downs:
+			if y2 > y + 0.02 and y2 < above:
+				above = y2
+		if above - y > 0.1 and above - y < 0.35:
+			var box: AABB = ups[y]
+			out.append([y, above - y, box.position.x + 0.03, box.end.x - 0.03, box.position.z, box.end.z])
+	_shelf_cache[model] = out
+	return out
+
+
+## Fills one shelf with books, bottles and jars. `xf` puts the shelf's back
+## left corner (on its floor) at the origin, +X along it and +Z out to the front.
+func _fill_shelf(xf: Transform3D, width: float, clear: float, depth: float) -> void:
+	var rng := _fill_rng
+	var x := rng.randf_range(0.0, 0.1)
+	while x < width - 0.08:
+		var roll := rng.randf()
+		if roll < 0.6:
+			x = _book_run(xf, x, width, clear, depth)
+		elif roll < 0.75:
+			var s := minf(0.65, 0.85 * clear / 0.53)
+			var w := 0.36 * s
+			for i in rng.randi_range(1, 3):
+				if x + w > width:
+					break
+				_batch.add("gen/flask-%d" % (rng.randi() % FLASK_COLORS.size()), xf * Transform3D(
+					Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x + w / 2.0, 0, depth * rng.randf_range(0.4, 0.6))))
+				x += w + 0.03
+			x += 0.04
+		elif roll < 0.87:
+			var s := minf(1.0, 0.8 * clear / 0.31)
+			var w := 0.22 * s
+			for i in rng.randi_range(1, 2):
+				if x + w > width:
+					break
+				_batch.add("gen/jar", xf * Transform3D(Basis.from_scale(Vector3.ONE * s),
+					Vector3(x + w / 2.0, 0, depth * rng.randf_range(0.4, 0.6))), "", JAR_COLORS[rng.randi() % JAR_COLORS.size()])
+				x += w + 0.03
+			x += 0.04
+		else:
+			x = _book_pile(xf, x, width, clear, depth)
+
+
+## Books standing in a row, sometimes with one leaning on the end. Returns
+## where the next thing can go.
+func _book_run(xf: Transform3D, x: float, width: float, clear: float, depth: float) -> float:
+	var rng := _fill_rng
+	var tall := rng.randf_range(0.6, 0.85) * clear
+	for i in rng.randi_range(3, 10):
+		var t := rng.randf_range(0.04, 0.085)
+		if x + t > width:
+			return width
+		var h := minf(tall * rng.randf_range(0.85, 1.12), 0.94 * clear)
+		var d := minf(depth - 0.03, depth * rng.randf_range(0.7, 0.92))
+		_book(xf, Vector3(x + t / 2.0, 0, depth - d / 2.0 - 0.02), Vector3(t, h, d), Basis.IDENTITY)
+		x += t + 0.003
+	if rng.randf() < 0.4:
+		# Leaning on the last one: it tips over its bottom left edge.
+		var a := rng.randf_range(0.25, 0.5)
+		var t := rng.randf_range(0.045, 0.08)
+		var h := minf(rng.randf_range(0.6, 0.85) * clear, (0.94 * clear - t * sin(a)) / cos(a))
+		var pivot := x + h * sin(a)
+		if pivot + t * cos(a) < width:
+			var d := depth * rng.randf_range(0.7, 0.9)
+			_book(xf, Vector3(pivot + t / 2.0 * cos(a), t / 2.0 * sin(a), depth - d / 2.0 - 0.02), Vector3(t, h, d), Basis(Vector3.BACK, a))
+			x = pivot + t * cos(a)
+	return x + rng.randf_range(0.03, 0.14)
+
+
+## A few books lying in a pile. Returns where the next thing can go.
+func _book_pile(xf: Transform3D, x: float, width: float, clear: float, depth: float) -> float:
+	var rng := _fill_rng
+	var length := rng.randf_range(0.24, minf(0.36, depth * 1.1))
+	if x + length > width:
+		return x + 0.1
+	var y := 0.0
+	for i in rng.randi_range(2, 4):
+		var th := rng.randf_range(0.04, 0.07)
+		if y + th > clear * 0.9:
+			break
+		var d := minf(depth - 0.03, rng.randf_range(0.6, 0.85) * depth)
+		# Turned on its side: its height runs along -X, its thickness up.
+		var b := Basis(Vector3.UP, rng.randf_range(-0.12, 0.12)) * Basis(Vector3.BACK, PI / 2.0)
+		_book(xf, Vector3(x + length, y + th / 2.0, depth - d / 2.0 - 0.02), Vector3(th, length, d), b)
+		y += th
+	return x + length + rng.randf_range(0.04, 0.12)
+
+
+func _book(xf: Transform3D, pos: Vector3, size: Vector3, b: Basis) -> void:
+	var col: Color = BOOK_COLORS[_fill_rng.randi() % BOOK_COLORS.size()]
+	col = col.lerp(Color(0.9, 0.85, 0.7), _fill_rng.randf_range(0.0, 0.18)).darkened(_fill_rng.randf_range(0.0, 0.25))
+	_batch.add("gen/book", xf * Transform3D(b * Basis.from_scale(size), pos), "", col)
+
+
+## A plank shelf on the wall at (c, r) side `d`, with books and bottles on it.
+func _wall_shelf(c: int, r: int, d: Vector2i) -> void:
+	var b := Basis(Vector3.UP, atan2(-float(d.x), -float(d.y)))   # +Z away from the wall
+	var wall := cell_pos(c, r) + Vector3(d.x, 0, d.y) * (CELL / 2.0) + Vector3(0, 2.3, 0)
+	_batch.add("gen/wall-shelf", Transform3D(b, wall))
+	_fill_shelf(Transform3D(b, wall + b * Vector3(-0.75, 0, 0.02)), 1.5, 0.5, 0.32)
+
+
+## Oak beams and posts on the stone walls, and tapestries high up.
+func _dress_walls() -> void:
+	var posts := {}
+	var m := 0
+	for r in rows:
+		for c in cols:
+			var h := height(c, r)
+			if is_wall(c, r) or h > 0.5 or _in_dark_room(c, r):
+				continue
+			var room := room_of(Vector2i(c, r))
+			for d in NEIGHBORS_4:
+				if not is_wall(c + d.x, r + d.y):
+					continue
+				var b := Basis(Vector3.UP, atan2(-float(d.x), -float(d.y)))   # +Z away from the wall
+				var wall := Vector3(c * CELL + CELL / 2.0, 0, r * CELL + CELL / 2.0) + Vector3(d.x, 0, d.y) * (CELL / 2.0)
+				if room in TIMBER_ROOMS and not is_slick(c + d.x, r + d.y):
+					_batch.add("gen/oak", Transform3D(b * Basis.from_scale(Vector3(CELL + 0.02, 0.32, 0.12)),
+						wall + b * Vector3(0, BEAM_Y + 0.16, 0.06)))
+					# A post at every third corner along the walls.
+					for side: float in [-1.0, 1.0]:
+						var corner := wall + b * Vector3(side * CELL / 2.0, 0, 0)
+						var key := Vector2i(roundi(corner.x), roundi(corner.z))
+						if posts.has(key) or (key.x / 2 + key.y / 2) % 3 != 0:
+							continue
+						posts[key] = true
+						_batch.add("gen/oak", Transform3D(b * Basis.from_scale(Vector3(0.22, TOP - h, 0.1)),
+							corner + b * Vector3(-side * 0.11, (TOP + h) / 2.0, 0.05)))
+				if room in TAPESTRY_ROOMS:
+					m += 1
+					if m % 5 == 2:
+						_batch.add("gen/tapestry", Transform3D(b, wall + Vector3(0, TOP - 0.9, 0)), "",
+							TAPESTRY_COLORS[(m / 5) % TAPESTRY_COLORS.size()])

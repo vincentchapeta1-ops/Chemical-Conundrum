@@ -53,11 +53,11 @@ const POTIONS := {
 	"heat": {"name": "Heat Potion", "color": Color(1.0, 0.45, 0.15),
 		"use": "Exothermic! It RELEASES thermal energy for a long time. Throw it at ice to melt it."},
 	"flare": {"name": "Flare Potion", "color": Color(1.0, 0.97, 0.8),
-		"use": "Burning magnesium gives off a brilliant white LIGHT. Throw it into the darkness."},
+		"use": "Burning magnesium gives off a brilliant white LIGHT for a few seconds. Land it ON a brazier to light it for good."},
 	"frost": {"name": "Frost Potion", "color": Color(0.55, 0.9, 1.0),
 		"use": "Endothermic! It ABSORBS thermal energy. Throw it at water to freeze ice platforms."},
 	"stone": {"name": "Chalk Potion", "color": Color(0.95, 0.94, 0.88),
-		"use": "A precipitate! Two liquids make a solid that hardens into a block you can climb. Throw it on the floor."},
+		"use": "A precipitate! Two liquids make a solid that hardens into a ledge on a rough stone wall. Aim with the ring, then climb."},
 }
 const POTION_ORDER := ["water", "heat", "flare", "frost", "stone"]
 

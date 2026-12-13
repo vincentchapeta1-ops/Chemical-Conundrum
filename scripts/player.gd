@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Third-person apprentice controller. Movement is relative to the camera.
 
 signal respawned(fell_at: Vector3)
+signal knocked
 
 const WALK_SPEED := 5.5
 const GROUND_ACCEL := 60.0
@@ -32,6 +33,8 @@ var floor_body: Object = null      # what we are standing on
 var _fizz: CPUParticles3D
 var _was_on_floor := true
 var _frozen := 0.0
+var _stunned := 0.0               # knocked back: no steering for a moment
+var updraft := 0.0                # set each frame by rising steam: upward speed to reach
 
 
 func _ready() -> void:
@@ -127,6 +130,9 @@ func _physics_process(delta: float) -> void:
 		var cam_turn := Input.get_axis("cam_left", "cam_right")
 		yaw -= cam_turn * 120.0 * delta
 	_frozen -= delta
+	if _stunned > 0.0:
+		_stunned -= delta
+		input = Vector2.ZERO
 
 	# Camera-relative direction on the ground plane
 	var basis_y := Basis(Vector3.UP, deg_to_rad(yaw))
@@ -136,6 +142,8 @@ func _physics_process(delta: float) -> void:
 	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
 	if on_ice and is_on_floor():
 		accel = ICE_ACCEL
+	if _stunned > 0.0:
+		accel = 2.0                   # flying back: hardly slow down
 	var hv := Vector2(velocity.x, velocity.z).move_toward(Vector2(dir.x, dir.z) * WALK_SPEED, accel * delta)
 	velocity.x = hv.x
 	velocity.z = hv.y
@@ -146,6 +154,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		coyote -= delta
 		velocity.y -= GRAVITY * delta
+	if updraft != 0.0:
+		# Rising steam carries you up (and lets you jump again once out of it).
+		velocity.y = move_toward(velocity.y, updraft, 45.0 * delta)
+		air_jumps_left = 1 if GameState.has_ability("double_jump") else 0
+		updraft = 0.0
 
 	if not GameState.ui_open and Input.is_action_just_pressed("jump"):
 		if coyote > 0.0:
@@ -206,6 +219,15 @@ func _process(delta: float) -> void:
 	cam_pivot.rotation_degrees = Vector3(pitch, yaw, 0)
 
 
+## Something hit you: fly off with this velocity and lose control for a moment.
+func knock(v: Vector3, stun := 0.45) -> void:
+	velocity = v
+	_stunned = stun
+	coyote = 0.0
+	look.play_once("fall")
+	knocked.emit()
+
+
 ## Short animation + freeze while using something.
 func act(kind := "interact", freeze := 0.6) -> void:
 	look.play_once(kind)
@@ -216,6 +238,7 @@ func respawn() -> void:
 	var fell_at := global_position
 	global_position = GameState.checkpoint
 	velocity = Vector3.ZERO
+	_stunned = 0.0
 	respawned.emit(fell_at)
 
 
