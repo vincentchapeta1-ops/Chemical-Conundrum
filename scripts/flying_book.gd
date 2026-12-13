@@ -11,6 +11,7 @@ var to := Vector3.ZERO
 var period := 5.0
 var phase := 0.0
 var _t := 0.0
+var _flap_t := 0.0
 var _left: Node3D
 var _right: Node3D
 var _pages: Array[Node3D] = []
@@ -88,12 +89,13 @@ func _physics_process(delta: float) -> void:
 	global_position = _pos_at(_t)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Flap: the covers beat like wings and the loose pages riffle. The pages
 	# you stand on stay flat (the collision box doesn't move).
-	var beat := sin(Time.get_ticks_msec() / 1000.0 * 7.0 + phase * 10.0)
+	_flap_t += delta
+	var beat := sin(_flap_t * 7.0 + phase * 10.0)
 	_left.rotation.z = deg_to_rad(-6.0 - 14.0 * beat)
 	_right.rotation.z = deg_to_rad(6.0 + 14.0 * beat)
 	for i in _pages.size():
-		var flick := sin(Time.get_ticks_msec() / 1000.0 * 5.0 + i * 1.7 + phase * 6.0)
+		var flick := sin(_flap_t * 5.0 + i * 1.7 + phase * 6.0)
 		_pages[i].rotation.z = deg_to_rad(clampf(90.0 + 85.0 * flick, 10.0, 170.0))

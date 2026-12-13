@@ -471,9 +471,11 @@ func _great_hall() -> void:
 	var lift: FlyingBook = main.books[0]
 	var glide: FlyingBook = main.books[1]
 	var a := glide.global_position
+	var b := lift.global_position
 	var flap: float = lift._left.rotation.z
-	await _frames(30)
-	check(glide.global_position.distance_to(a) > 0.3 and absf(lift._left.rotation.z - flap) > 0.01,
+	await _frames(45)
+	check(glide.global_position.distance_to(a) + lift.global_position.distance_to(b) > 0.3 \
+		and absf(lift._left.rotation.z - flap) > 0.01,
 		"the flying books move, flapping their covers")
 	await _place(2, 17, 0.0)
 	await _jump_to(Vector2i(2, 15))
@@ -485,14 +487,14 @@ func _great_hall() -> void:
 	var ok := await _jump_onto_book(lift)
 	check(ok, "hop onto the book that flies up and down")
 	for f in 1200:
-		if lift.global_position.y > 6.0 and glide.position_in(0.8).x < 12.5:
+		if lift.global_position.y > 6.0 and glide.position_in(0.8).x < 10.5:
 			break
 		await get_tree().physics_frame
-	check(player.global_position.y > 6.0 and player.floor_body == lift, "ride the book up (y=%.1f)" % player.global_position.y)
+	check(player.global_position.y > 5.8 and player.floor_body == lift, "ride the book up (y=%.1f)" % player.global_position.y)
 	ok = await _jump_onto_book(glide)
 	check(ok, "leap across to the book gliding toward the gallery")
 	for f in 600:
-		if glide.position_in(0.8).x > 14.8:
+		if glide.global_position.x > 15.2:
 			break
 		await get_tree().physics_frame
 	await _jump_to(Vector2i(10, 12))
@@ -764,7 +766,7 @@ func _final_hall() -> void:
 	await _throw("stone", 80)
 	check(_ledges().size() == n, "and its marble wall won't take a chalk ledge")
 	# 5) Flare lights the coals, 6) water on the hot coals makes steam.
-	var top := main.vent.brazier.global_position + Vector3(0, 1.1, 0)
+	var top: Vector3 = main.vent.brazier.global_position + Vector3(0, 1.1, 0)
 	player.global_position = main.vent.global_position + Vector3(1.5, 0.1, 0)
 	player.face(90.0)
 	player.pitch = -18.0

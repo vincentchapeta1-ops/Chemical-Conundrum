@@ -126,6 +126,6 @@ const DRY_BASIN := Rect2i(25, 17, 9, 15)
 ## Points are (column, height of the top in metres, row); columns and rows
 ## may be fractions.
 const BOOKS := [
-	[Vector3(2, 2.0, 13), Vector3(2, 6.4, 13), 5.0, 0.0],      # lift beside the first pillar
+	[Vector3(2, 2.0, 13), Vector3(2, 6.4, 13), 6.0, 0.0],      # lift beside the first pillar
 	[Vector3(4.0, 6.0, 12), Vector3(7.4, 6.0, 12), 6.0, 0.5],  # glides toward the gallery
 ]
