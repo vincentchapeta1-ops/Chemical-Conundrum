@@ -345,8 +345,9 @@ func _great_hall() -> void:
 	await _place(12, 22)
 	check(GameState.has_item("NaHCO3") and GameState.has_item("CH3COOH"), "picked up baking soda and vinegar")
 	await _place(2, 17, 0.0)
+	var r0 := respawns
 	await _jump_to(Vector2i(2, 15), false)
-	check(not _on(Vector2i(2, 15), 2.5), "one jump cannot reach the first pillar of the Broken Stair")
+	check(not _on(Vector2i(2, 15), 2.5) and respawns > r0, "one jump cannot reach the first pillar: you fall into the chasm")
 
 	var r := await _brew(["NaHCO3", "CH3COOH"])
 	check(r.get("id", "") == "fizz" and GameState.has_ability("double_jump"), "the fizz reaction gives Fizz Boots (double jump)")

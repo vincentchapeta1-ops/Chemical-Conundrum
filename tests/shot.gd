@@ -13,6 +13,9 @@ func _ready() -> void:
 			out = a.substr(6)
 		if a.begins_with("--only="):
 			only = a.substr(7).split(",")
+	# One physics step per rendered frame, so fast things (a thrown flask)
+	# show up in the screenshots even when rendering is slow.
+	Engine.max_physics_steps_per_frame = 1
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _f(3)
@@ -39,8 +42,10 @@ func _ready() -> void:
 	ui.show_potion_tip()
 	var views := [
 		["06_workshop", Vector2i(4, 30), 0.0, -12.0],
+		["06b_furniture", Vector2i(4, 28), 15.0, -12.0],
+		["06c_furniture", Vector2i(4, 29), 180.0, -22.0],
 		["07_hall", Vector2i(8, 22), 0.0, -2.0],
-		["08_stair", Vector2i(2, 18), -30.0, 5.0],
+		["08_stair", Vector2i(3, 18), -20.0, -22.0],
 		["09_gallery", Vector2i(7, 12), -90.0, -15.0],
 		["10_forge", Vector2i(17, 22), -45.0, -12.0],
 		["11_mine_dark", Vector2i(20, 14), 0.0, -12.0],
@@ -48,7 +53,7 @@ func _ready() -> void:
 		["13_quarry", Vector2i(44, 7), 0.0, -8.0],
 		["14_final_a", Vector2i(44, 18), 90.0, -12.0],
 		["15_final_d", Vector2i(25, 25), -90.0, -12.0],
-		["16_final_e", Vector2i(33, 25), -90.0, -2.0],
+		["16_final_e", Vector2i(33, 25), -90.0, -24.0],
 		["17_final_f", Vector2i(36, 30), 90.0, -8.0],
 		["18_riddle", Vector2i(25, 30), 90.0, -8.0],
 	]

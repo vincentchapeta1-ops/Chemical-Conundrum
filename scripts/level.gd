@@ -249,7 +249,9 @@ func _build_blocks() -> void:
 				continue
 			var h := height(c, r)
 			if lo < h:
-				_stack(c, r, h - _tile_t(_floor_model(c, r)), lo)
+				# Just below the tile: the flat tiles have no thickness, and a block
+				# top at the same height would flicker through them (z-fighting).
+				_stack(c, r, h - _tile_t(_floor_model(c, r)) - 0.03, lo)
 			var arch := _arch_height(c, r)
 			if arch < TOP:
 				_stack(c, r, TOP, arch)
@@ -272,7 +274,9 @@ func _stack(c: int, r: int, top: float, bottom: float, window_dir := Vector2i.ZE
 			# Last block: squash it so it ends at the floor instead of poking below it.
 			xf = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(S, y - bottom, S)),
 				Vector3(c * CELL + CELL / 2.0, bottom, r * CELL + CELL / 2.0))
-		_batch.add(model, xf)
+		# Stone below the floor (the sides of chasms and water) is dark, so
+		# a chasm reads as a deep hole.
+		_batch.add(model, xf, "deep" if y <= 0.5 else "")
 		y = base
 
 

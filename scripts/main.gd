@@ -146,6 +146,8 @@ func _build_environment() -> void:
 	moon.light_energy = 0.5
 	moon.rotation_degrees = Vector3(-55, -35, 0)
 	moon.shadow_enabled = true
+	moon.shadow_bias = 0.3            # no striped "shadow acne" on the thin floor tiles
+	moon.shadow_normal_bias = 3.0
 	moon.directional_shadow_max_distance = 40.0
 	add_child(moon)
 

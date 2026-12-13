@@ -13,6 +13,7 @@ const KITS := {
 
 static var _scenes := {}
 static var _parts := {}
+static var _furniture_mats := {}
 
 
 static func path(model: String) -> String:
@@ -33,6 +34,8 @@ static func scene(model: String) -> PackedScene:
 		else:
 			var inst: Node = (_scenes[model] as PackedScene).instantiate()
 			_use_lighting(inst)
+			if model.begins_with("furniture/"):
+				_restyle_furniture(inst)
 			inst.free()
 	return _scenes[model]
 
@@ -51,6 +54,48 @@ static func _use_lighting(n: Node) -> void:
 				m.metallic_specular = 0.2
 	for c in n.get_children():
 		_use_lighting(c)
+
+
+## The Furniture Kit has no textures, only pale flat colors (its parts are
+## named "wood", "carpet", "metal"...). Give each kind of part a look that
+## matches the castle: the Retro kit's plank texture for wood, deep red cloth,
+## linen sheets, dark iron.
+static func _restyle_furniture(n: Node) -> void:
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mesh := (n as MeshInstance3D).mesh
+		for i in mesh.get_surface_count():
+			var old := mesh.surface_get_material(i)
+			var m := _furniture_mat(old.resource_name if old else "")
+			if m:
+				mesh.surface_set_material(i, m)
+	for c in n.get_children():
+		_restyle_furniture(c)
+
+
+static func _furniture_mat(part: String) -> Material:
+	if _furniture_mats.has(part):
+		return _furniture_mats[part]
+	var m: StandardMaterial3D = null
+	match part:
+		"wood", "woodDark":
+			# Triplanar: the kit's models have no texture coordinates to use.
+			m = textured("planks", Color(1.0, 0.9, 0.8) if part == "wood" else Color(0.72, 0.6, 0.5))
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3.ONE * 1.6
+		"carpet":
+			m = mat(Color(0.55, 0.13, 0.16))
+			m.roughness = 1.0
+		"carpetWhite":
+			m = mat(Color(0.86, 0.82, 0.72))
+			m.roughness = 1.0
+		"metal":
+			m = mat(Color(0.32, 0.31, 0.34))
+			m.metallic = 0.6
+			m.roughness = 0.5
+		"plant":
+			m = mat(Color(0.3, 0.6, 0.34))
+	_furniture_mats[part] = m
+	return m
 
 
 static func instance(model: String) -> Node3D:

@@ -18,9 +18,9 @@ func _ready() -> void:
 	add_child(cs)
 	_mesh = Models.instance(Level.BLOCK)
 	_mesh.scale = Vector3.ONE * SIZE
-	var m := Models.textured("cobblestoneAlternative", Color(1.0, 0.98, 0.92))
-	m.emission_enabled = true
-	m.emission = Color(0.32, 0.31, 0.28)
+	# Bright, smooth white: easy to tell apart from the castle's grey stone.
+	var m := Models.mat(Color(0.98, 0.97, 0.92), 0.45)
+	m.roughness = 1.0
 	Models._apply(_mesh, m)
 	add_child(_mesh)
 	# Settles out of the splash as a cloudy white solid, then hardens.
