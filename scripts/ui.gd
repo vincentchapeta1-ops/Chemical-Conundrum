@@ -5,6 +5,7 @@ extends CanvasLayer
 signal restart_requested
 signal character_chosen(look: String)
 signal riddles_solved
+signal throw_requested
 
 var root: Control
 var satchel_label: RichTextLabel
@@ -19,6 +20,9 @@ var modal: PanelContainer
 var modal_box: VBoxContainer
 var modal_scroll: ScrollContainer   # long pages (e.g. a full spellbook) scroll
 var touch: TouchControls
+var pouch: PotionPouch
+var tip_label: Label
+var tip_timer := 0.0
 var use_touch_text := false
 
 # Lab state
@@ -53,6 +57,10 @@ func _ready() -> void:
 
 	touch = TouchControls.new()
 	root.add_child(touch)
+	pouch = PotionPouch.new()
+	root.add_child(pouch)
+	touch.pouch = pouch
+	pouch.picked.connect(func(_id): show_potion_tip())
 
 	var sp := PanelContainer.new()
 	sp.position = Vector2(16, 16)
@@ -90,6 +98,16 @@ func _ready() -> void:
 	prompt_label.anchor_bottom = 1.0
 	prompt_label.offset_top = -250
 	prompt_label.offset_bottom = -210
+
+	tip_label = _hud_label(20, Color(0.95, 0.92, 1.0))
+	tip_label.anchor_top = 1.0
+	tip_label.anchor_bottom = 1.0
+	tip_label.offset_top = -205
+	tip_label.offset_bottom = -135
+	tip_label.offset_left = 220
+	tip_label.offset_right = -220
+	tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip_label.add_theme_constant_override("outline_size", 8)
 
 	toast_panel = PanelContainer.new()
 	toast_panel.anchor_left = 0.5
@@ -160,6 +178,10 @@ func _process(delta: float) -> void:
 	if room_timer > 0.0:
 		room_timer -= delta
 		room_label.modulate.a = clampf(room_timer, 0.0, 1.0)
+	if tip_timer > 0.0:
+		tip_timer -= delta
+		tip_label.modulate.a = clampf(tip_timer, 0.0, 1.0)
+	pouch.visible = not GameState.potions.is_empty() and not GameState.ui_open
 	touch.visible = touch.enabled and not GameState.ui_open
 	use_touch_text = touch.enabled
 
@@ -174,29 +196,59 @@ func _unhandled_input(event: InputEvent) -> void:
 func refresh_satchel() -> void:
 	var t := "[b]Satchel[/b]\n"
 	if GameState.inventory.is_empty():
-		t += "[color=#aaa](empty: look for glowing ingredients)[/color]\n"
+		t += "[color=#aaa](no ingredients: look for glowing ones)[/color]\n"
 	for key in GameState.inventory:
 		var c: Color = GameState.ITEMS[key]["color"] if GameState.ITEMS.has(key) else Color.WHITE
 		var n: int = GameState.inventory[key]
 		t += "[color=#%s]●[/color] %s  [color=#bbb]%s%s[/color]\n" % [c.to_html(false),
 			GameState.pretty(GameState.item_formula(key)), GameState.item_name(key), (" ×%d" % n) if n > 1 else ""]
 	if GameState.has_ability("double_jump"):
-		t += "[color=#9ef]★ Fizz Boots: double jump![/color]\n"
+		t += "[color=#9ef]★ Fizz Boots: jump again in mid-air![/color]\n"
 	t += "[color=#e8c870]Goal: %s[/color]" % objective()
 	satchel_label.text = t
+	if pouch:
+		pouch.refresh()
 
 
 func objective() -> String:
 	var done: Array = GameState.completed
+	var f: Dictionary = GameState.flags
+	var v: Dictionary = GameState.visited
 	if not "water" in done:
-		return "get past the wall of fire"
+		return "find H₂ and O₂, then brew at the cauldron"
+	if f.get("fire", 0) < 1:
+		return "throw your water flask at the wall of fire"
 	if not "fizz" in done:
-		return "find a way to jump higher"
-	if not "warmer" in done:
-		return "explore the armory upstairs"
-	if not "thermite" in done:
-		return "melt the ice, then find the forge"
-	return "escape through the gatehouse!"
+		return "brew something in the Great Hall that helps you jump"
+	if not "heat" in done:
+		return "double jump up the Broken Stair to the gallery"
+	if f.get("ice", 0) < 1:
+		return "melt the wall of ice with a potion that RELEASES heat"
+	if not "flare" in done:
+		return "brew a new potion in the Forge"
+	if not v.has("Frozen Cistern"):
+		return "light up the Dark Mine with a potion that makes LIGHT"
+	if not "frost" in done:
+		return "brew a potion in the Frozen Cistern"
+	if not v.has("Chalk Quarry"):
+		return "freeze the water into ice and slide across"
+	if not "stone" in done:
+		return "brew a potion in the Chalk Quarry"
+	if not v.has("Hall of Elements"):
+		return "make a chalk block below the high ledge, then climb"
+	if not f.has("riddles"):
+		return "use EVERY potion to reach the riddle door"
+	return "escape into the sunlight!"
+
+
+func show_potion_tip() -> void:
+	var id: String = GameState.selected_potion
+	if id == "":
+		return
+	var p: Dictionary = GameState.POTIONS[id]
+	tip_label.text = "%s: %s  (%s)" % [p["name"], p["use"], "tap THROW" if use_touch_text else "press F to throw"]
+	tip_label.modulate.a = 1.0
+	tip_timer = 6.0
 
 
 func set_prompt(text: String) -> void:
@@ -309,11 +361,11 @@ func _choices(options: Array, on_pick: Callable) -> VBoxContainer:
 func show_intro() -> void:
 	_open_modal(true)
 	_title("Chemical Conundrum", 48)
-	_text("You are an apprentice alchemist. Your master vanished, and a spell has sealed the castle with fire, ice and iron!\n\n"
-		+ "Gather ingredients, brew them at an alchemy cauldron, and use what you make to break the spells. "
-		+ "A true alchemist knows the first law: atoms are never created or destroyed. They only rearrange into new substances.")
-	_text("Move: WASD or arrow keys  •  Look: drag the mouse, or Q / R  •  Jump: Space  •  Use: E\n"
-		+ "iPad: left thumb moves, drag on the right side to look, and use the JUMP and USE buttons.", 18, Color(0.7, 0.85, 1.0))
+	_text("You are an apprentice alchemist. Your master vanished, and a spell has sealed the castle with fire, ice, darkness and deep water!\n\n"
+		+ "Gather ingredients and brew them at an alchemy cauldron. Every reaction you master becomes a potion in your tool pouch. "
+		+ "Throw potions to change the castle around you. A true alchemist knows the first law: atoms are never created or destroyed. They only rearrange into new substances.")
+	_text("Move: WASD or arrow keys  •  Look: drag the mouse, or Q / R  •  Jump: Space  •  Use: E  •  Throw: F  •  Choose a potion: 1-5\n"
+		+ "iPad: left thumb moves, drag on the right side to look, tap a potion in the pouch, and use the JUMP, USE and THROW buttons.", 18, Color(0.7, 0.85, 1.0))
 	_title("Choose your apprentice", 26, Color(0.9, 0.9, 1.0))
 	_button_row([
 		["Apprentice Ada", func(): _start("female")],
@@ -330,12 +382,14 @@ func show_win() -> void:
 	_open_modal(true)
 	_title("You escaped the castle!", 46)
 	_text("Time: %s" % GameState.elapsed_text(), 22, Color(0.7, 0.85, 1.0))
+	_text("Potions thrown: %d" % GameState.stats["throws"], 20, Color(0.7, 0.85, 1.0))
 	_text("Reactions you mastered:", 23)
 	for r in GameState.REACTIONS:
 		if r["id"] in GameState.completed:
 			_text("• %s:  %s" % [r["title"], equation_text(r, r["answer"])], 22, Color(0.75, 1.0, 0.75))
 	_text("In every reaction, the atoms were rearranged into new substances, but none were created or destroyed. "
-		+ "Some reactions released thermal energy and others absorbed it. Now you think like a chemist!", 20)
+		+ "Exothermic reactions released thermal energy (and even light), endothermic ones absorbed it, "
+		+ "and two liquids made a solid precipitate. Now you think like a chemist!", 20)
 	_button_row([["Play again", func():
 		close_modal()
 		restart_requested.emit()]])
@@ -352,10 +406,14 @@ func show_book() -> void:
 		if r["id"] in GameState.completed:
 			_text("%s  (%s):   %s" % [r["title"], r["type"], equation_text(r, r["answer"])], 22, Color(0.75, 1.0, 0.75))
 			_text(r["fact"], 18, Color(0.82, 0.82, 0.88))
+			if r.has("potion"):
+				var p: Dictionary = GameState.POTIONS[r["potion"]]
+				_text("Potion: %s. %s" % [p["name"], p["use"]], 18, Color(1, 0.85, 0.5))
 	_text("Alchemist's notes:\n"
 		+ "• Subscripts (small numbers) count the atoms in ONE molecule. Never change them!\n"
 		+ "• Coefficients (big numbers in front) count how many molecules there are.\n"
-		+ "• Signs of a chemical reaction: a gas forms, the color changes, a new solid forms, or the temperature changes.\n"
+		+ "• Signs of a chemical reaction: a gas forms, the color changes, a new solid (a precipitate) forms, light is given off, or the temperature changes.\n"
+		+ "• Parentheses group atoms: Ba(OH)₂ has 1 Ba, and TWO of the OH group, so 2 O and 2 H.\n"
 		+ "• Exothermic reactions release thermal energy (they get hotter). Endothermic reactions absorb it (they get colder).", 18, Color(0.7, 0.85, 1.0))
 	_button_row([["Close", close_modal]])
 
@@ -781,7 +839,7 @@ func _show_energy() -> void:
 func _draw_thermometer() -> void:
 	var c := _thermo_canvas
 	var temps: Array = _reaction.get("temp", [20, 20])
-	var lo := minf(0.0, temps[0])
+	var lo := minf(0.0, minf(temps[0], temps[1]) - 10.0)
 	var hi := maxf(100.0, temps[1]) if temps[1] < 200 else 3000.0
 	var x0 := 250.0
 	var x1 := 650.0
@@ -802,7 +860,7 @@ func _draw_thermometer() -> void:
 func _complete_reaction() -> void:
 	for k in _reaction["reactants"]:
 		GameState.add_item(k, -1)
-	GameState.add_item(_reaction["gives"])
+	GameState.add_potion(_reaction.get("potion", ""))
 	if not _reaction["id"] in GameState.completed:
 		GameState.completed.append(_reaction["id"])
 	if _reaction.has("ability"):
@@ -814,9 +872,13 @@ func _complete_reaction() -> void:
 	_title("✦ Reaction complete! ✦", 40, Color(0.6, 1.0, 0.6))
 	_title(equation_text(r, r["answer"]), 30, Color(1, 1, 1))
 	_text(r["fact"])
-	if r["gives"] != "":
-		_text("You made: %s (%s)" % [GameState.item_name(r["gives"]), GameState.pretty(GameState.item_formula(r["gives"]))], 23, Color(1, 0.85, 0.45))
-	_button_row([["Continue", close_modal]])
+	if r.has("potion"):
+		var p: Dictionary = GameState.POTIONS[r["potion"]]
+		var slot: int = GameState.potions.find(r["potion"]) + 1
+		_text("You made a %s! It's in your tool pouch (slot %d), and it refills itself.\n%s" % [p["name"], slot, p["use"]], 22, Color(1, 0.85, 0.45))
+	_button_row([["Continue", func():
+		close_modal()
+		show_potion_tip()]])
 
 
 func equation_text(r: Dictionary, coeffs: Array) -> String:
