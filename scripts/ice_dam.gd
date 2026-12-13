@@ -98,16 +98,6 @@ func obstacle() -> String:
 	return "ice"
 
 
-## Only from up on the ledge: from the floor below you can't see the dam.
-func aim_points(_kind: String) -> Array:
-	if is_melted:
-		return []
-	var p := get_tree().get_first_node_in_group("player") as Node3D
-	if p == null or p.global_position.y < global_position.y - 0.6:
-		return []
-	return [global_position + global_basis * Vector3(0, 1.3, -0.4)]
-
-
 func hit(point: Vector3, _kind: String) -> bool:
 	if is_melted:
 		return false

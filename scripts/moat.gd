@@ -31,9 +31,10 @@ func setup(lv: Level, group: Array) -> void:
 	_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_water_mat.emission_enabled = true
 	_water_mat.emission = Color(0.05, 0.12, 0.2)
-	_ice_mat = Models.mat(Color(0.75, 0.93, 1.0), 0.35, 0.92)
-	_ice_mat.roughness = 0.05
-	_ice_mat.metallic_specular = 1.0
+	_ice_mat = Models.world_textured("ice", 0.5, 0.06)
+	_ice_mat.metallic_specular = 0.8
+	_ice_mat.emission_enabled = true
+	_ice_mat.emission = Color(0.1, 0.18, 0.24)
 	# The floors and walls around the pool hide the parts of the sheet that
 	# aren't over water.
 	var box := Rect2i(cells[0], Vector2i.ONE)
@@ -86,22 +87,6 @@ func all_frozen() -> bool:
 	return frozen.size() == cells.size()
 
 
-## Unfrozen water next to solid ground or ice: the next place to freeze.
-func aim_points(kind: String) -> Array:
-	if dry or kind != "frost":
-		return []
-	var out := []
-	for c: Vector2i in cells:
-		if frozen.has(c):
-			continue
-		for d in Level.NEIGHBORS_4:
-			var n: Vector2i = c + d
-			if frozen.has(n) or level.is_floor(n.x, n.y):
-				out.append(_center(c))
-				break
-	return out
-
-
 func hit(point: Vector3, _kind: String) -> bool:
 	return level.cell_at(point) in cells and point.y < ICE_TOP + 0.6
 
@@ -150,15 +135,10 @@ func freeze(c: Vector2i) -> void:
 	cs.shape = shape
 	cs.position.y = -0.3
 	body.add_child(cs)
-	var slab := Models.box(Vector3(Level.CELL - 0.06, 0.6, Level.CELL - 0.06), _ice_mat, Vector3(0, -0.3, 0))
+	# One solid slab the size of the cell, flush with the floor: next to each
+	# other the slabs make one smooth sheet (the crack pattern runs across them).
+	var slab := Models.box(Vector3(Level.CELL, 0.6, Level.CELL), _ice_mat, Vector3(0, -0.3, 0))
 	body.add_child(slab)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = c.x * 73 + c.y * 19
-	for i in 3:
-		var shard := Models.mesh_node(PrismMesh.new(), _ice_mat,
-			Vector3(rng.randf_range(-0.8, 0.8), 0.05, rng.randf_range(-0.8, 0.8)))
-		(shard.mesh as PrismMesh).size = Vector3(0.18, 0.22, 0.18)
-		body.add_child(shard)
 	add_child(body)
 	body.global_position = Vector3(_center(c).x, ICE_TOP, _center(c).z)
 	frozen[c] = body

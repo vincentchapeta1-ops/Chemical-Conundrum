@@ -57,26 +57,6 @@ func obstacle() -> String:
 	return "dark"
 
 
-## Flares only home in on a brazier you are looking right at.
-func aim_cone() -> float:
-	return 20.0
-
-
-## ...and only from fairly close.
-func aim_range() -> float:
-	return 12.0
-
-
-func aim_points(kind: String) -> Array:
-	if lit or kind != "flare":
-		return []
-	var out := []
-	for b in braziers:
-		if not b.lit:
-			out.append(b.global_position + Vector3(0, 1.1, 0))
-	return out
-
-
 func hit(point: Vector3, kind: String) -> bool:
 	if lit:
 		return false

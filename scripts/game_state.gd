@@ -57,7 +57,7 @@ const POTIONS := {
 	"frost": {"name": "Frost Potion", "color": Color(0.55, 0.9, 1.0),
 		"use": "Endothermic! It ABSORBS thermal energy. Throw it at water to freeze ice platforms."},
 	"stone": {"name": "Chalk Potion", "color": Color(0.95, 0.94, 0.88),
-		"use": "A precipitate! Two liquids make a solid that hardens into a ledge on a rough stone wall. Aim with the ring, then climb."},
+		"use": "A precipitate! Two liquids make a solid that hardens into a ledge on a ROUGH stone wall (it slides off polished white marble). Look at the wall, throw, then climb."},
 }
 const POTION_ORDER := ["water", "heat", "flare", "frost", "stone"]
 
@@ -267,7 +267,6 @@ var visited: Dictionary = {}     # room names the player has been in
 var checkpoint: Vector3 = Vector3.ZERO
 var ui_open := false
 var start_time_msec := 0
-var character := "female"
 var stats := {"tries": 0, "first_try": 0, "throws": 0}
 
 

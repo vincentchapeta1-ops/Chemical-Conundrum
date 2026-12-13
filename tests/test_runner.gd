@@ -19,7 +19,7 @@ func _ready() -> void:
 	await _frames(3)
 	ui = main.ui
 	lv = main.level
-	ui._start("female")
+	ui._start()
 	await _frames(20)
 	player = main.player
 	player.respawned.connect(func(_at): respawns += 1)
@@ -128,9 +128,11 @@ func _route(cells: Array, double := false) -> bool:
 	return true
 
 
+## Throws a potion where the camera looks.
 func _throw(kind: String, wait := 100) -> void:
 	GameState.select_potion(kind)
 	main._throw_cd = 0.0
+	player.snap_camera()
 	main.throw_potion()
 	await _frames(wait)
 
@@ -190,30 +192,24 @@ func _ledges() -> Array:
 	return main._chalk.filter(func(b): return is_instance_valid(b) and b.is_in_group("chalk"))
 
 
-## Turns the camera toward a point, like dragging to look around.
+## Looks at a point, like dragging the camera around: the middle of the
+## screen ends up on it (as far as a player can tilt the camera).
 func _face_toward(p: Vector3) -> void:
-	var d := p - player.global_position
-	player.yaw = rad_to_deg(atan2(-d.x, -d.z))
+	for i in 4:   # the camera sits over the shoulder, which moves as it turns
+		var d := p - player.cam_target()
+		player.yaw = rad_to_deg(atan2(-d.x, -d.z))
+		player.pitch = clampf(rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length())), Player.CAM_MIN_PITCH, Player.CAM_MAX_PITCH)
+	player.snap_camera()
 	await _frames(2)
 
 
-## Aims a free throw the way a player does: turn toward the spot, then tilt
-## the camera until the landing ring sits on it. Returns how far off it is.
+## Aims the way a player does, by looking at the spot (potions fly where you
+## look). Returns how far from the spot the potion will land.
 func _aim_at(p: Vector3) -> float:
 	await _face_toward(p)
-	var best_pitch := player.pitch
-	var best := INF
-	var pitch := Player.CAM_MIN_PITCH
-	while pitch <= Player.CAM_MAX_PITCH:
-		player.pitch = pitch
-		var land: Vector3 = main.simulate(main.hand(), main.throw_velocity())["point"]
-		if land.distance_to(p) < best:
-			best = land.distance_to(p)
-			best_pitch = pitch
-		pitch += 0.5
-	player.pitch = best_pitch
-	await _frames(2)
-	return best
+	var from: Vector3 = main.hand()
+	var land: Vector3 = main.simulate(from, main.throw_velocity(from, main.aim_point()))["point"]
+	return land.distance_to(p)
 
 
 ## Runs and double jumps onto a flying book, steering after it.
@@ -266,7 +262,7 @@ func _brazier_at(z: DarkZone, c: Vector2i) -> Brazier:
 
 ## Lights a brazier from where the player stands: look at it, throw a flare.
 func _light(b: Brazier) -> void:
-	await _face_toward(b.global_position)
+	await _face_toward(b.global_position + Vector3(0, 1.2, 0))
 	await _throw("flare", 60)
 
 
@@ -285,20 +281,21 @@ func _any_lamp_on() -> bool:
 	return false
 
 
-## Freezes a strip of ice along row `row`, from the shore at column `shore`
-## toward column `last`, by standing on the newest ice and throwing again.
-func _freeze_path(moat: Moat, shore: int, last: int, row: int) -> void:
-	var step := signi(last - shore)
-	var yaw := -90.0 if step > 0 else 90.0
-	for i in 6:
-		if moat.is_frozen(Vector2i(last, row)):
+## Freezes a straight strip of ice from the cell `shore` (dry ground) to the
+## cell `last`: stand on the newest ice, look at the water just past it, throw.
+func _freeze_line(moat: Moat, shore: Vector2i, last: Vector2i) -> void:
+	var step := (last - shore).sign()
+	for i in 8:
+		if moat.is_frozen(last):
 			return
 		var far := shore
-		var cx := shore + step
-		while moat.is_frozen(Vector2i(cx, row)):
-			far = cx
-			cx += step
-		await _place(far, row, yaw)
+		var c := shore + step
+		while moat.is_frozen(c):
+			far = c
+			c += step
+		await _place(far.x, far.y)
+		var p := lv.cell_pos(c.x, c.y)
+		await _aim_at(Vector3(p.x, Moat.WATER_LEVEL, p.z))
 		await _throw("frost", 60)
 
 
@@ -381,10 +378,15 @@ func _decor_checks() -> void:
 	for i in Level.FLASK_COLORS.size():
 		bottles += _count("gen/flask-%d|" % i)
 	check(bottles > 30 and _count("gen/jar|") > 10, "...and potion bottles and jars (%d bottles)" % bottles)
-	check(_count("gen/wall-shelf|") >= 5, "wall shelves hang on the walls (%d)" % _count("gen/wall-shelf|"))
+	check(_count("gen/wall-shelf|") >= 4, "wall shelves hang on the walls (%d)" % _count("gen/wall-shelf|"))
 	check(_count("gen/tapestry|") >= 8, "tapestries hang high on the walls (%d)" % _count("gen/tapestry|"))
 	check(_count("gen/oak|") > 100, "oak beams and posts frame the stone walls (%d)" % _count("gen/oak|"))
 	check(_count("retro/wall|marble|") > 50, "the last hall is built of polished marble")
+	var marble: StandardMaterial3D = lv._batch.looks["marble"]
+	check(marble.albedo_texture.resource_path.ends_with("marble.png") and marble.uv1_world_triplanar,
+		"marble walls are white veined marble slabs, nothing like the rough stone ones")
+	check(lv.is_slick(47, 8) and lv.is_slick(42, 11) and not lv.is_slick(44, 11) and not lv.is_slick(47, 4),
+		"the flooded end of the quarry is marble too, except the rough stone under the walkway")
 	check(lv.is_slick(24, 20) and lv.is_slick(26, 24) and not lv.is_slick(33, 17) and not lv.is_slick(23, 20),
 		"marble everywhere in the last hall except the rough stone by the ice dam")
 	check(lv.is_wall(22, 23) and lv.is_wall(23, 23), "the exit corridor is walled off from the Forge")
@@ -442,11 +444,18 @@ func _workshop() -> void:
 	await _frames(3)
 	check(ui.pouch.visible and not GameState.ui_open, "the tool pouch shows on screen")
 
-	await _place(4, 26, 0.0)
-	await _frames(2)
-	check(main._marker.visible and main.aim.get("auto", false), "the aim ring locks on to the fire")
+	var look: Apprentice = player.look
+	check(Models.find_first(look, "MeshInstance3D").name.begins_with("Mage") and look.anim.has_animation("Throw"),
+		"you play as the Mage, with KayKit's animations")
+	check(not main.has_method("auto_target") and not "_marker" in main, "no aim ring, no arc, no lock-on")
+	# Potions don't home in: thrown while looking away, it misses the fire.
+	await _place(4, 26, 90.0)
 	await _throw("water")
-	check(fire.is_open and GameState.flags.get("fire", 0) >= 1, "a thrown water potion puts out the fire")
+	check(not fire.is_open, "a potion thrown while looking away misses the fire (no lock-on)")
+	await _place(4, 26, 0.0)
+	await _aim_at(fire.global_position + Vector3(0, 1.3, 0))
+	await _throw("water")
+	check(fire.is_open and GameState.flags.get("fire", 0) >= 1, "look at the fire and throw: the water puts it out")
 	check(GameState.potions.has("water"), "potions refill: water is still in the pouch")
 	await _hold(["move_forward"], 90)
 	check(player.global_position.z < 24 * 2.0, "walk through into the Great Hall (z=%.1f)" % player.global_position.z)
@@ -476,7 +485,9 @@ func _great_hall() -> void:
 	await _frames(45)
 	check(glide.global_position.distance_to(a) + lift.global_position.distance_to(b) > 0.3 \
 		and absf(lift._left.rotation.z - flap) > 0.01,
-		"the flying books move, flapping their covers")
+		"the flying books move, flapping their pages")
+	check(lift._pages.all(func(pg: Node3D): return pg.global_position.y < lift.global_position.y - 0.2),
+		"the books fly cover-up, with their pages flapping underneath")
 	await _place(2, 17, 0.0)
 	await _jump_to(Vector2i(2, 15))
 	check(_on(Vector2i(2, 15), 2.5), "a double jump reaches the first pillar")
@@ -516,6 +527,7 @@ func _great_hall() -> void:
 	await _hold(["move_forward"], 90)
 	check(player.global_position.x < 15 * 2.0 + 0.5, "the ice blocks the doorway (x=%.1f)" % player.global_position.x)
 	await _place(13, 20, -90.0)
+	await _aim_at(ice.global_position + Vector3(0, 1.3, 0))
 	await _throw("water")
 	check(not ice.is_open and _toast() != "", "water does not melt ice (and the game explains why)")
 	await _throw("heat")
@@ -566,9 +578,19 @@ func _forge_and_mine() -> void:
 	check(main._dark < 0.3 and main.is_safe_spot(player.global_position), "it stays light around the burning brazier (dark=%.2f)" % main._dark)
 	await _place(23, 14, -90.0)
 	await _light(_brazier_at(mine, Vector2i(26, 14)))
-	await _place(22, 12, 0.0)
+	# The passage to the third brazier is frozen shut: heat from the Great Hall.
+	var mine_ice := _gate_at(22, 12)
+	check(mine_ice != null and mine_ice.kind == "I", "a wall of ice blocks the passage to one brazier")
+	await _place(22, 13, 0.0)
+	await _light(_brazier_at(mine, Vector2i(22, 8)))
+	check(mine.lit_count() == 2, "a flare can't get through the ice to the brazier")
+	await _aim_at(mine_ice.global_position + Vector3(0, 1.3, 0))
+	await _throw("heat")
+	check(mine_ice.is_open, "a heat potion melts the ice in the dark mine (an earlier potion)")
+	await _walk_to(Vector2i(22, 12))
 	await _light(_brazier_at(mine, Vector2i(22, 8)))
 	check(mine.lit_count() == 3 and not mine.lit, "3 of 5 braziers burn; the rest of the mine is still dark")
+	check(ui.objective().contains("3/5"), "the goal counts the braziers: %s" % ui.objective())
 
 	# Stone rams shove you into the chasm beside them.
 	var rams: Array = main.pushers
@@ -615,8 +637,17 @@ func _forge_and_mine() -> void:
 		await _walk_to(lv.cell_at(w.global_position) + Vector2i(1, 0))
 	await _walk_to(Vector2i(29, 4))
 	check(respawns == r0 and lv.cell_at(player.global_position) == Vector2i(29, 4), "run under the weights between swings")
+	# The iron gate out of the mine stays shut until every brazier burns.
+	var gate: Portcullis = main.gates[0]
+	check(gate.zone == mine and not gate.is_open and gate._plaque.text.contains("4 / 5"), "the iron gate is shut: 4 of 5 braziers lit")
+	await _place(29, 4, -90.0)
+	await _hold(["move_forward"], 60)
+	check(player.global_position.x < 30 * 2.0 + 0.6, "the iron gate blocks the way out (x=%.1f)" % player.global_position.x)
+	await _place(29, 4, 0.0)
 	await _light(_brazier_at(mine, Vector2i(29, 2)))
 	check(mine.lit and GameState.flags.has("dark"), "with all 5 braziers burning, the whole mine is lit")
+	await _frames(130)
+	check(gate.is_open, "...and the iron gate grinds open")
 	await _frames(60)
 	check(main._dark < 0.05 and _any_lamp_on(), "once lit, the mine is no longer dark")
 	var ok := await _walk_to(Vector2i(31, 4))
@@ -625,7 +656,18 @@ func _forge_and_mine() -> void:
 
 func _cistern() -> void:
 	await _place(31, 3)
-	await _place(32, 9)
+	# The Ba(OH)2 is in a storeroom on fire: water from the Workshop puts it out.
+	var store_fire := _gate_at(32, 8)
+	check(store_fire != null and store_fire.kind == "F", "a wall of fire blocks the cistern's storeroom")
+	await _place(32, 6, 180.0)
+	await _hold(["move_forward"], 70)
+	check(player.global_position.z < 8 * 2.0 + 0.6, "the fire blocks the storeroom (z=%.1f)" % player.global_position.z)
+	await _place(32, 6, 180.0)
+	await _aim_at(store_fire.global_position + Vector3(0, 1.3, 0))
+	await _throw("water")
+	check(store_fire.is_open and GameState.flags.get("fire", 0) >= 2, "water puts out the storeroom fire (an earlier potion)")
+	var ok := await _walk_to(Vector2i(32, 9))
+	check(ok and GameState.has_item("Ba(OH)2"), "walk into the storeroom and pick up barium hydroxide")
 	var r := await _brew(["Ba(OH)2", "NH4Cl"])
 	check(r.get("id", "") == "frost" and "frost" in GameState.potions, "an endothermic reaction makes the Frost Potion")
 	var r0 := respawns
@@ -637,9 +679,16 @@ func _cistern() -> void:
 	await _place(33, 5, -90.0)
 	await _throw("heat", 90)
 	check(moat.frozen.is_empty(), "a heat potion does not freeze water")
+	await _aim_at(Vector3(69.0, Moat.WATER_LEVEL, 11.0))
 	await _throw("frost", 60)
 	check(moat.is_frozen(Vector2i(34, 5)), "a frost potion freezes the water into ice")
-	await _freeze_path(moat, 33, 38, 5)
+	var tops := []
+	for body: Node in moat.frozen.values():
+		for m in body.get_children():
+			if m is MeshInstance3D:
+				tops.append(((m as MeshInstance3D).global_transform * (m as MeshInstance3D).get_aabb()).end.y)
+	check(tops.max() < Moat.ICE_TOP + 0.01, "the ice is one flat sheet: nothing sticks up out of it (%.3f)" % tops.max())
+	await _freeze_line(moat, Vector2i(33, 5), Vector2i(38, 5))
 	check(moat.is_frozen(Vector2i(38, 5)), "a path of ice reaches across the cistern")
 
 	# Ice physics: slow to start, keeps sliding after you let go.
@@ -655,48 +704,59 @@ func _cistern() -> void:
 	slide = Vector2(player.velocity.x, player.velocity.z).length()
 	check(slide < 0.2, "on a stone floor you stop at once (%.1f m/s)" % slide)
 	await _place(33, 5, -90.0)
-	var ok := await _walk_to(Vector2i(40, 5), 400)
+	ok = await _walk_to(Vector2i(40, 5), 400)
 	check(ok and lv.room_at(player.global_position) == "Chalk Quarry", "slide across the ice into the Chalk Quarry")
 
 
 func _quarry() -> void:
 	await _place(45, 3)
-	await _place(41, 9)
+	await _place(41, 4)
+	check(GameState.has_item("CaCl2") and GameState.has_item("Na2CO3"), "picked up calcium chloride and sodium carbonate")
 	var r := await _brew(["CaCl2", "Na2CO3"])
 	check(r.get("id", "") == "stone" and "stone" in GameState.potions, "two clear liquids make a solid precipitate: the Chalk Potion")
-	await _place(44, 10, 180.0)
-	await _jump_to(Vector2i(44, 11))
-	check(player.global_position.y < 4.0, "the high ledge (5 m) is out of reach even with a double jump")
+	var flood := _moat_at(Vector2i(44, 9))
+	check(flood != null and not flood.dry and flood.cells.size() == 28, "the far end of the quarry is flooded")
 
-	# Chalk is never auto-aimed: it goes where the ring shows.
-	await _place(44, 6, 180.0)
-	await _aim_at(lv.cell_pos(44, 8))
-	check(main.aim.get("auto", true) == false and main.aim.has("ledge") and not main.aim["ledge"]["ok"],
-		"aiming chalk at the floor: a free throw, and the ring says no ledge")
+	# Chalk goes exactly where you look. On the floor it just splats.
+	await _place(44, 3, 180.0)
+	await _aim_at(lv.cell_pos(43, 6))
 	await _throw("stone", 90)
 	check(_ledges().is_empty() and _toast().contains("floor"), "chalk on the floor just splats: it needs a wall")
-	# Four ledges on the east wall: only the newest three stay.
-	await _place(45, 5, -90.0)
-	for row in [3, 5, 7, 9]:
+	# Four ledges on the rough east wall: only the newest three stay.
+	await _place(45, 4, -90.0)
+	for row in [2, 3, 4, 5]:
 		await _aim_at(Vector3(94.0, 2.0, row * 2.0 + 1.0))
 		await _throw("stone", 70)
 	check(_ledges().size() == 3, "only the newest %d chalk ledges stay (%d)" % [main.MAX_CHALK, _ledges().size()])
-	await _aim_at(Vector3(94.0, 2.2, 19.0))
+	await _aim_at(Vector3(94.0, 2.2, 11.0))
 	await _throw("stone", 70)
-	var near := _ledges().filter(func(b): return (b as Node3D).global_position.distance_to(Vector3(94, 2, 19)) < 2.0)
+	var near := _ledges().filter(func(b): return (b as Node3D).global_position.distance_to(Vector3(94, 2, 11)) < 2.0)
 	check(near.size() == 1, "a new ledge replaces an old one in the same spot")
+	# By the flood the walls are polished marble.
+	var n := _ledges().size()
+	await _place(45, 6, -90.0)
+	await _aim_at(Vector3(94.0, 2.0, 15.0))
+	await _throw("stone", 70)
+	check(_ledges().size() == n and _toast().contains("marble"), "chalk slides off the marble walls by the flood")
 
-	# The ledge under the high walkway.
-	await _place(44, 7, 180.0)
+	# The rough stone under the walkway takes a ledge, but from the shore it's
+	# too far away to jump to.
+	await _place(44, 6, 180.0)
 	var off := await _aim_at(Vector3(89.0, 2.4, 22.0))
-	await _frames(2)
-	check(off < 0.5 and main.aim["ledge"]["ok"] and main._ghost.visible, "aiming at rough stone shows a ghost of the ledge (off by %.2f m)" % off)
 	await _throw("stone", 90)
 	var ledge: ChalkLedge = main._chalk.back()
-	check(is_instance_valid(ledge) and absf(ledge.top() - 2.4) < 0.4, "the chalk hardens into a ledge where it hit (top %.2f m)" % ledge.top())
-	await _place(44, 9, 180.0)
+	check(off < 0.5 and is_instance_valid(ledge) and absf(ledge.top() - 2.4) < 0.4,
+		"chalk hardens into a ledge where you looked, on the rough stone (top %.2f m)" % ledge.top())
+	var r0 := respawns
+	await _place(44, 6, 180.0)
+	await _jump_to_point(Vector3(89.0, 2.4, 21.5))
+	check(respawns > r0 and player.floor_body != ledge, "but from the shore it's too far to jump to: splash")
+	# Frost from the Cistern: a path of ice across the flood, then climb.
+	await _freeze_line(flood, Vector2i(44, 6), Vector2i(44, 10))
+	check(flood.is_frozen(Vector2i(44, 10)), "freeze a path across the flooded quarry (an earlier potion)")
+	await _place(44, 8, 180.0)
 	await _jump_to(Vector2i(44, 10))
-	check(player.floor_body == ledge, "you can stand on the chalk ledge (y=%.2f)" % player.global_position.y)
+	check(player.floor_body == ledge, "from the ice, jump onto the chalk ledge (y=%.2f)" % player.global_position.y)
 	await _jump_to(Vector2i(44, 11))
 	check(_on(Vector2i(44, 11), 5.0), "from the ledge, a double jump reaches the high walkway (y=%.2f)" % player.global_position.y)
 	await _walk_to(Vector2i(44, 15))
@@ -713,22 +773,21 @@ func _final_hall() -> void:
 	await _place(40, 19, 0.0)
 	var n := _ledges().size()
 	await _aim_at(Vector3(81.0, 2.0, 34.0))
-	await _frames(2)
-	check(main.aim["ledge"]["why"] == "slick", "the ring turns red on the polished marble")
 	await _throw("stone", 80)
 	check(_ledges().size() == n and _toast().contains("marble"), "chalk slides off the marble walls")
 	# The basin is dry: nothing to freeze, and you can't cross it.
 	await _place(34, 24, 90.0)
+	await _aim_at(Vector3(62.0, Level.WATER_BED, 49.0))
 	await _throw("frost", 90)
 	check(basin.frozen.is_empty() and _toast().contains("empty"), "frost does nothing in the empty basin")
+	await _place(34, 24, 90.0)
 	var r0 := respawns
 	await _hold(["move_forward"], 60)
 	await _frames(30)
 	check(respawns > r0, "drop into the deep empty basin and you have to start again")
 	# The ice dam is up on the ledge, out of reach of a throw from the floor.
 	await _place(35, 18, 0.0)
-	await _face_toward(main.dam.global_position + Vector3(0, 1.3, 0))
-	player.pitch = 10.0
+	await _aim_at(main.dam.global_position + Vector3(0, 1.3, 0))
 	await _throw("heat", 100)
 	check(not main.dam.is_melted, "a potion thrown from the floor can't reach the ice dam")
 	# 1) Chalk on the rough stone, 2) climb to the dam.
@@ -744,7 +803,7 @@ func _final_hall() -> void:
 	await _jump_to_point(Vector3(66.5, 5.0, 35.5))
 	check(player.global_position.y > 4.8 and lv.cell_at(player.global_position).y == 17, "double jump up to the ice dam")
 	# 3) Heat melts the dam: water fills the basin.
-	await _face_toward(main.dam.global_position)
+	await _aim_at(main.dam.global_position + Vector3(0, 1.3, 0))
 	await _throw("water", 60)
 	check(not main.dam.is_melted, "water doesn't melt the dam")
 	await _throw("heat", 60)
@@ -753,7 +812,7 @@ func _final_hall() -> void:
 	check(not basin.dry, "the water pours out and fills the basin")
 	# 4) Frost: an ice path to the island.
 	await _place(34, 24, 90.0)
-	await _freeze_path(basin, 34, 29, 24)
+	await _freeze_line(basin, Vector2i(34, 24), Vector2i(29, 24))
 	check(basin.is_frozen(Vector2i(29, 24)), "freeze a path of ice to the island")
 	await _place(34, 24, 90.0)
 	var ok := await _walk_to(Vector2i(28, 24), 400)

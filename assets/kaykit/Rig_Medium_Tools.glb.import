@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bnr7hroaabt0m"
-path="res://.godot/imported/death.glb-d6b2c4b3b656e7603c5edb441f1a628a.scn"
+uid="uid://di2hbq3vuk5cd"
+path="res://.godot/imported/Rig_Medium_Tools.glb-3ef7b983925488ec848e458fd4df2e7d.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Anime/death.glb"
-dest_files=["res://.godot/imported/death.glb-d6b2c4b3b656e7603c5edb441f1a628a.scn"]
+source_file="res://assets/kaykit/Rig_Medium_Tools.glb"
+dest_files=["res://.godot/imported/Rig_Medium_Tools.glb-3ef7b983925488ec848e458fd4df2e7d.scn"]
 
 [params]
 

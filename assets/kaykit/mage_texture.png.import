@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dx4aj1amfh78h"
-path="res://.godot/imported/criminal-masculine.png-48d72153109c8215f68188163ab8796a.ctex"
+uid="uid://ct82j64hcoa6t"
+path="res://.godot/imported/mage_texture.png-89d42a1020b3a02dc1842eb315214733.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/kenney/criminal-masculine.png"
-dest_files=["res://.godot/imported/criminal-masculine.png-48d72153109c8215f68188163ab8796a.ctex"]
+source_file="res://assets/kaykit/mage_texture.png"
+dest_files=["res://.godot/imported/mage_texture.png-89d42a1020b3a02dc1842eb315214733.ctex"]
 
 [params]
 

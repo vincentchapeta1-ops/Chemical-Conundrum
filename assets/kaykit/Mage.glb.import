@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dwbo7nlrqjteh"
-path="res://.godot/imported/character-large.glb-359bdb6f0ae6b205a69027ef8b7597bd.scn"
+uid="uid://b016dnsnq4d7p"
+path="res://.godot/imported/Mage.glb-52a6128bc2dc2c0fc3b79a9f8a266341.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Chara/character-large.glb"
-dest_files=["res://.godot/imported/character-large.glb-359bdb6f0ae6b205a69027ef8b7597bd.scn"]
+source_file="res://assets/kaykit/Mage.glb"
+dest_files=["res://.godot/imported/Mage.glb-52a6128bc2dc2c0fc3b79a9f8a266341.scn"]
 
 [params]
 

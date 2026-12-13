@@ -78,19 +78,6 @@ func obstacle() -> String:
 	return "vent"
 
 
-func aim_cone() -> float:
-	return 25.0
-
-
-func aim_points(kind: String) -> Array:
-	var top := brazier.global_position + Vector3(0, 1.1, 0)
-	if kind == "flare" and not brazier.lit:
-		return [top]
-	if kind == "water" and brazier.lit:
-		return [top]
-	return []
-
-
 func hit(point: Vector3, _kind: String) -> bool:
 	return brazier.near(point)
 

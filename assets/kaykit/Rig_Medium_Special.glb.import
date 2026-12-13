@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://lnpxuj8rho21"
-path="res://.godot/imported/crouch.glb-ac48e1cfee05aa4c5d38040a6a299daf.scn"
+uid="uid://dud4xko6x6s0r"
+path="res://.godot/imported/Rig_Medium_Special.glb-7fa7399b71a7e2fd161b2d80e29804a2.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Anime/crouch.glb"
-dest_files=["res://.godot/imported/crouch.glb-ac48e1cfee05aa4c5d38040a6a299daf.scn"]
+source_file="res://assets/kaykit/Rig_Medium_Special.glb"
+dest_files=["res://.godot/imported/Rig_Medium_Special.glb-7fa7399b71a7e2fd161b2d80e29804a2.scn"]
 
 [params]
 

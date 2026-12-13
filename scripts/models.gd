@@ -1,14 +1,14 @@
 class_name Models
 extends RefCounted
-## Helpers for the Kenney models in res://assets/kenney/ (all CC0, www.kenney.nl).
+## Helpers for the 3D models: Kenney's kits in res://assets/kenney/ (CC0,
+## www.kenney.nl) and KayKit's Mage in res://assets/kaykit/ (CC0, Kay Lousberg).
 ## A model is named "<kit>/<file>", for example "retro/wall" or "furniture/table".
 
 const KITS := {
 	"town": "res://assets/kenney/GLB format/",         # Fantasy Town Kit 2.0
 	"retro": "res://assets/kenney/GLB format Retro/",  # Retro Fantasy Kit
 	"furniture": "res://assets/kenney/GLTF format/",   # Furniture Kit
-	"chara": "res://assets/kenney/GLB format Chara/",  # Animated Characters: Protagonists
-	"anim": "res://assets/kenney/GLB format Anime/",   # ...and their animations
+	"kaykit": "res://assets/kaykit/",                  # KayKit Mage + its animation packs
 }
 
 static var _scenes := {}
@@ -196,6 +196,20 @@ static func textured(texture: String, tint := Color.WHITE, uv_scale := Vector3.O
 	m.uv1_scale = uv_scale
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	m.roughness = 0.95
+	return m
+
+
+## A material with one of the generated textures (res://assets/textures/,
+## made by tools/make_textures.py), laid over the world rather than each
+## model's own UVs, so it runs on seamlessly from one block to the next.
+## `scale` = tiles per metre.
+static func world_textured(texture: String, scale: float, roughness := 0.9) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/textures/%s.png" % texture)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * scale
+	m.roughness = roughness
 	return m
 
 

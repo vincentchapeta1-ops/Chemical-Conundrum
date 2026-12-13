@@ -3,7 +3,7 @@ extends CanvasLayer
 ## HUD, messages, the alchemy lab, the riddle door, and intro / win / spellbook screens.
 
 signal restart_requested
-signal character_chosen(look: String)
+signal start_requested
 signal riddles_solved
 signal throw_requested
 
@@ -226,16 +226,20 @@ func objective() -> String:
 		return "melt the wall of ice with a potion that RELEASES heat"
 	if not "flare" in done:
 		return "brew a new potion in the Forge"
+	if not f.has("dark"):
+		return "find and light all 5 braziers in the Dark Mine to open its iron gate (%d/5 lit)" % f.get("braziers", 0)
 	if not v.has("Frozen Cistern"):
-		return "cross the Dark Mine: land flares ON its braziers to light the way"
+		return "go through the iron gate into the Frozen Cistern"
 	if not "frost" in done:
+		if f.get("fire", 0) < 2:
+			return "brew a potion in the Frozen Cistern (one ingredient is in the burning storeroom)"
 		return "brew a potion in the Frozen Cistern"
 	if not v.has("Chalk Quarry"):
 		return "freeze the water into ice and slide across"
 	if not "stone" in done:
 		return "brew a potion in the Chalk Quarry"
 	if not v.has("Hall of Elements"):
-		return "throw chalk at the wall below the high ledge, then climb"
+		return "freeze a path over the flooded quarry, chalk the ROUGH stone under the walkway, then climb"
 	if not f.has("dam"):
 		return "climb to the ice dam (chalk sticks to the ROUGH stone) and melt it"
 	if not f.has("steam"):
@@ -368,18 +372,14 @@ func show_intro() -> void:
 	_text("You are an apprentice alchemist. Your master vanished, and a spell has sealed the castle with fire, ice, darkness and deep water!\n\n"
 		+ "Gather ingredients and brew them at an alchemy cauldron. Every reaction you master becomes a potion in your tool pouch. "
 		+ "Throw potions to change the castle around you. A true alchemist knows the first law: atoms are never created or destroyed. They only rearrange into new substances.")
-	_text("Move: WASD or arrow keys  •  Look: drag the mouse, or Q / R  •  Jump: Space  •  Use: E  •  Throw: F  •  Choose a potion: 1-5\n"
+	_text("Move: WASD or arrow keys  •  Look: drag the mouse, or Q / R  •  Jump: Space  •  Use: E  •  Throw: F (it flies where you look)  •  Choose a potion: 1-5\n"
 		+ "iPad: left thumb moves, drag on the right side to look, tap a potion in the pouch, and use the JUMP, USE and THROW buttons.", 18, Color(0.7, 0.85, 1.0))
-	_title("Choose your apprentice", 26, Color(0.9, 0.9, 1.0))
-	_button_row([
-		["Apprentice Ada", func(): _start("female")],
-		["Apprentice Rafa", func(): _start("male")],
-	])
+	_button_row([["Begin", _start]])
 
 
-func _start(look: String) -> void:
+func _start() -> void:
 	close_modal()
-	character_chosen.emit(look)
+	start_requested.emit()
 
 
 func show_win() -> void:

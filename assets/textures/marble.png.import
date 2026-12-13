@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwmryb06t4m3e"
-path="res://.godot/imported/cyborg-feminine.png-27e63627448e1cbf2424e7ead622f55a.ctex"
+uid="uid://bj2fu8d6wh3nc"
+path="res://.godot/imported/marble.png-bbcc8a8956e106232d81ba12692860e5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/kenney/cyborg-feminine.png"
-dest_files=["res://.godot/imported/cyborg-feminine.png-27e63627448e1cbf2424e7ead622f55a.ctex"]
+source_file="res://assets/textures/marble.png"
+dest_files=["res://.godot/imported/marble.png-bbcc8a8956e106232d81ba12692860e5.ctex"]
 
 [params]
 

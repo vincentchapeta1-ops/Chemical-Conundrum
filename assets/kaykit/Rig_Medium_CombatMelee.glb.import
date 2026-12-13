@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cdww7lohwnvqe"
-path="res://.godot/imported/punch.glb-90584c51bb72f9ae608766098401940d.scn"
+uid="uid://d10d00edoe203"
+path="res://.godot/imported/Rig_Medium_CombatMelee.glb-387b2ffbdbb913beaffaa8a4f1b5d898.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Anime/punch.glb"
-dest_files=["res://.godot/imported/punch.glb-90584c51bb72f9ae608766098401940d.scn"]
+source_file="res://assets/kaykit/Rig_Medium_CombatMelee.glb"
+dest_files=["res://.godot/imported/Rig_Medium_CombatMelee.glb-387b2ffbdbb913beaffaa8a4f1b5d898.scn"]
 
 [params]
 

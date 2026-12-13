@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cs8hokunrcds1"
-path="res://.godot/imported/run.glb-c1a675e9a1db70fc1bef14167b8f3f1b.scn"
+uid="uid://cjf3yblk16k4a"
+path="res://.godot/imported/Rig_Medium_Simulation.glb-d07500c11c59f92ade9048de3cbc2cbe.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Anime/run.glb"
-dest_files=["res://.godot/imported/run.glb-c1a675e9a1db70fc1bef14167b8f3f1b.scn"]
+source_file="res://assets/kaykit/Rig_Medium_Simulation.glb"
+dest_files=["res://.godot/imported/Rig_Medium_Simulation.glb-d07500c11c59f92ade9048de3cbc2cbe.scn"]
 
 [params]
 

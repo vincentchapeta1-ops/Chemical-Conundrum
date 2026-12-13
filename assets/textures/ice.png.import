@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dum05d43odt4v"
-path="res://.godot/imported/skater-masculine.png-c72700ee8a5af4e6741e6b60a5b63b91.ctex"
+uid="uid://boaoxxf1n80ji"
+path="res://.godot/imported/ice.png-22eeafb8981b2ff9aca9808d98ad4fef.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/kenney/skater-masculine.png"
-dest_files=["res://.godot/imported/skater-masculine.png-c72700ee8a5af4e6741e6b60a5b63b91.ctex"]
+source_file="res://assets/textures/ice.png"
+dest_files=["res://.godot/imported/ice.png-22eeafb8981b2ff9aca9808d98ad4fef.ctex"]
 
 [params]
 

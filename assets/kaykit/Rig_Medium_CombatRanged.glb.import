@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://s7jy0bojqx6o"
-path="res://.godot/imported/kick.glb-56b129d8987acda4414094d95fa0c65d.scn"
+uid="uid://brvgyvh3xllyi"
+path="res://.godot/imported/Rig_Medium_CombatRanged.glb-7f56735d8d79d5803f6613a0e357beb8.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Anime/kick.glb"
-dest_files=["res://.godot/imported/kick.glb-56b129d8987acda4414094d95fa0c65d.scn"]
+source_file="res://assets/kaykit/Rig_Medium_CombatRanged.glb"
+dest_files=["res://.godot/imported/Rig_Medium_CombatRanged.glb-7f56735d8d79d5803f6613a0e357beb8.scn"]
 
 [params]
 

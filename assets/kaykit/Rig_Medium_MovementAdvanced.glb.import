@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bb658syausxm8"
-path="res://.godot/imported/jump.glb-50e5b2a0bfb73dda65df5ab5c3cba383.scn"
+uid="uid://omwjh3usn532"
+path="res://.godot/imported/Rig_Medium_MovementAdvanced.glb-1b58ab275ff27b937c287bc41b001faa.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Anime/jump.glb"
-dest_files=["res://.godot/imported/jump.glb-50e5b2a0bfb73dda65df5ab5c3cba383.scn"]
+source_file="res://assets/kaykit/Rig_Medium_MovementAdvanced.glb"
+dest_files=["res://.godot/imported/Rig_Medium_MovementAdvanced.glb-1b58ab275ff27b937c287bc41b001faa.scn"]
 
 [params]
 

@@ -1,24 +1,26 @@
 class_name Apprentice
 extends Node3D
-## The apprentice's 3D look: a Kenney "Protagonists" body wearing an apprentice
-## skin (res://assets/characters/, made from Kenney's CC0 skins by tools/make_skins.py),
-## animated with the clips from the "Anime" folder.
+## The apprentice's 3D look: KayKit's Mage (res://assets/kaykit/, CC0, by Kay
+## Lousberg), animated with clips from KayKit's "Rig_Medium" animation packs,
+## which share the Mage's skeleton.
 
-const LOOKS := {
-	"female": {"body": "chara/character-feminine", "skin": "apprentice-ada", "height": 1.62},
-	"male": {"body": "chara/character-medium", "skin": "apprentice-rafa", "height": 1.7},
+const BODY := "kaykit/Mage"
+const HEIGHT := 1.75          # metres, to the tip of the hat
+
+## Animation pack -> the clips the game uses from it.
+const PACKS := {
+	"kaykit/Rig_Medium_General": ["Idle_A", "Interact", "PickUp", "Throw", "Hit_A"],
+	"kaykit/Rig_Medium_MovementBasic": ["Walking_A", "Running_A", "Jump_Start", "Jump_Idle", "Jump_Land"],
+	"kaykit/Rig_Medium_Simulation": ["Cheering"],
 }
-
-## Clip files in the animation folder. Each holds one named animation.
-const CLIPS := ["idle", "walk", "run", "jump", "attack", "punch", "shoot", "crouch", "kick", "death"]
-const LOOPING := ["idle", "walk", "run"]
+const LOOPING := ["Idle_A", "Walking_A", "Running_A", "Jump_Idle", "Cheering"]
 
 ## Game states -> [clip, speed]
 const ANIMS := {
-	"idle": ["idle", 1.0], "walk": ["walk", 1.0], "run": ["run", 1.0],
-	"jump": ["jump", 1.0], "fall": ["jump", 0.0], "land": ["crouch", 2.0],
-	"interact": ["punch", 1.3], "pickup": ["crouch", 1.2], "throw": ["attack", 1.6],
-	"dance": ["jump", 0.8],
+	"idle": ["Idle_A", 1.0], "walk": ["Walking_A", 1.0], "run": ["Running_A", 1.0],
+	"jump": ["Jump_Start", 1.0], "fall": ["Jump_Idle", 1.0], "land": ["Jump_Land", 1.6],
+	"hit": ["Hit_A", 1.0], "interact": ["Interact", 1.4], "pickup": ["PickUp", 1.4],
+	"throw": ["Throw", 1.5], "dance": ["Cheering", 1.0],
 }
 
 static var _library: AnimationLibrary
@@ -34,37 +36,31 @@ static func library() -> AnimationLibrary:
 	if _library:
 		return _library
 	_library = AnimationLibrary.new()
-	for clip in CLIPS:
-		var inst := Models.instance("anim/" + clip)
+	for pack: String in PACKS:
+		var inst := Models.instance(pack)
 		var ap: AnimationPlayer = Models.find_first(inst, "AnimationPlayer")
 		if ap:
-			for n in ap.get_animation_list():
-				if n.begins_with("0_") or n == "RESET":
-					continue   # the T-pose that comes with every file
-				var a: Animation = ap.get_animation(n).duplicate()
+			for clip: String in PACKS[pack]:
+				if not ap.has_animation(clip):
+					push_warning("%s has no animation %s" % [pack, clip])
+					continue
+				var a: Animation = ap.get_animation(clip).duplicate()
 				a.loop_mode = Animation.LOOP_LINEAR if clip in LOOPING else Animation.LOOP_NONE
 				_library.add_animation(clip, a)
-				break
 		inst.free()
 	return _library
 
 
-func build(look: String) -> void:
-	var cfg: Dictionary = LOOKS.get(look, LOOKS["female"])
-	_rig = Models.instance(cfg["body"])
+func build() -> void:
+	_rig = Models.instance(BODY)
 	add_child(_rig)
 	skeleton = Models.find_first(_rig, "Skeleton3D")
-	var mi: MeshInstance3D = Models.find_first(_rig, "MeshInstance3D")
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/characters/%s.png" % cfg["skin"])
-	m.roughness = 0.85
-	mi.material_override = m
-	var h := Models.aabb(cfg["body"]).size.y
-	_rig.scale = Vector3.ONE * (float(cfg["height"]) / maxf(h, 0.01))
+	var h := Models.aabb(BODY).size.y
+	_rig.scale = Vector3.ONE * (HEIGHT / maxf(h, 0.01))
 	anim = AnimationPlayer.new()
 	anim.name = "AnimationPlayer"
 	_rig.add_child(anim)
-	anim.root_node = NodePath("..")   # tracks are "Root/Skeleton3D:<bone>"
+	anim.root_node = NodePath("..")   # tracks are "Rig_Medium/Skeleton3D:<bone>"
 	anim.add_animation_library("", library())
 	anim.animation_finished.connect(func(_n): _one_shot = "")
 	play("idle")
@@ -74,20 +70,12 @@ func build(look: String) -> void:
 func play(state: String, blend := 0.2) -> void:
 	if busy() or not ANIMS.has(state):
 		return
-	if state == _state and (anim.is_playing() or ANIMS[state][1] == 0.0):
+	if state == _state and anim.is_playing():
 		return
 	var clip: String = ANIMS[state][0]
-	var speed: float = ANIMS[state][1]
 	_state = state
-	if not anim.has_animation(clip):
-		return
-	if speed == 0.0:
-		# A held pose: the middle of the jump is our "falling" pose.
-		anim.play(clip, blend, 1.0)
-		anim.seek(anim.current_animation_length * 0.55, true)
-		anim.pause()
-	else:
-		anim.play(clip, blend, speed)
+	if anim.has_animation(clip):
+		anim.play(clip, blend, ANIMS[state][1])
 
 
 ## Plays an animation once (e.g. throwing); state animations resume afterwards.

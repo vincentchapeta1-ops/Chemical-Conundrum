@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bnlitkwbxc3ty"
-path="res://.godot/imported/idle.glb-2a063ad6779d1ea1331b0c27fdadb427.scn"
+uid="uid://d2th3ewsr0adr"
+path="res://.godot/imported/Rig_Medium_General.glb-412f2c92c670866c30d1d0f220f6820e.scn"
 
 [deps]
 
-source_file="res://assets/kenney/GLB format Anime/idle.glb"
-dest_files=["res://.godot/imported/idle.glb-2a063ad6779d1ea1331b0c27fdadb427.scn"]
+source_file="res://assets/kaykit/Rig_Medium_General.glb"
+dest_files=["res://.godot/imported/Rig_Medium_General.glb-412f2c92c670866c30d1d0f220f6820e.scn"]
 
 [params]
 

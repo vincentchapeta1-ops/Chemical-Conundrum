@@ -1,9 +1,10 @@
 class_name FlyingBook
 extends AnimatableBody3D
-## A huge enchanted spellbook flapping its covers like wings (LevelData.BOOKS).
-## It glides back and forth between two points: stand on its pages to ride it.
+## A huge enchanted spellbook flying face down (LevelData.BOOKS): you stand on
+## its cover while its pages riffle and flap underneath it like wings. It
+## glides back and forth between two points.
 
-const SIZE := Vector3(2.4, 0.3, 1.7)  # the open pages you stand on
+const SIZE := Vector3(2.4, 0.3, 1.7)  # the open book you stand on
 const COVERS := [Color(0.55, 0.12, 0.14), Color(0.13, 0.25, 0.55), Color(0.15, 0.42, 0.25)]
 
 var from := Vector3.ZERO      # world position of the middle of the top, at each end
@@ -15,6 +16,7 @@ var _flap_t := 0.0
 var _left: Node3D
 var _right: Node3D
 var _pages: Array[Node3D] = []
+var _visual: Node3D             # the book itself, upside down
 
 
 func setup(a: Vector3, b: Vector3, seconds: float, phase_frac: float, index: int) -> void:
@@ -34,17 +36,24 @@ func setup(a: Vector3, b: Vector3, seconds: float, phase_frac: float, index: int
 	var gold := Models.mat(Color(0.95, 0.75, 0.3), 0.6)
 	gold.metallic = 0.7
 	var paper := Models.mat(Color(0.96, 0.92, 0.8))
+	# The book is built page side up, then turned over: the cover ends up on
+	# top (flush with the collision box) and the pages hang underneath.
+	_visual = Node3D.new()
+	_visual.rotation.z = PI
+	_visual.position.y = -0.33
+	add_child(_visual)
 	# Spine along Z; each half (cover + pages) is hinged at the spine.
-	add_child(Models.cylinder(0.12, SIZE.z + 0.05, cover, Vector3(0, -0.2, 0)))
-	get_child(get_child_count() - 1).rotation.x = PI / 2.0
+	var spine := Models.cylinder(0.12, SIZE.z + 0.05, cover, Vector3(0, -0.2, 0))
+	spine.rotation.x = PI / 2.0
+	_visual.add_child(spine)
 	for side in [-1.0, 1.0]:
 		var half := Node3D.new()
 		half.position = Vector3(0, -0.12, 0)
-		add_child(half)
+		_visual.add_child(half)
 		half.add_child(Models.box(Vector3(SIZE.x / 2.0, 0.06, SIZE.z), cover, Vector3(side * SIZE.x / 4.0, -0.1, 0)))
 		half.add_child(Models.box(Vector3(SIZE.x / 2.0 - 0.1, 0.16, SIZE.z - 0.14), paper, Vector3(side * (SIZE.x / 4.0 - 0.02), 0.02, 0)))
 		half.add_child(Models.box(Vector3(0.06, 0.07, SIZE.z), gold, Vector3(side * (SIZE.x / 2.0 - 0.03), -0.09, 0)))
-		# A rune on the cover underneath.
+		# A gold rune on the cover (on top once the book is turned over).
 		var rune := MeshInstance3D.new()
 		var tm := TorusMesh.new()
 		tm.inner_radius = 0.22
@@ -57,12 +66,12 @@ func setup(a: Vector3, b: Vector3, seconds: float, phase_frac: float, index: int
 			_left = half
 		else:
 			_right = half
-	# A few loose pages that flutter.
-	for i in 3:
+	# Loose pages that riffle underneath.
+	for i in 5:
 		var page := Node3D.new()
-		page.position = Vector3(0, 0.1, -0.5 + i * 0.5)
-		add_child(page)
-		var sheet := Models.box(Vector3(SIZE.x / 2.0 - 0.15, 0.015, 0.45), paper, Vector3(0.55, 0, 0))
+		page.position = Vector3(0, 0.08, -0.6 + i * 0.3)
+		_visual.add_child(page)
+		var sheet := Models.box(Vector3(SIZE.x / 2.0 - 0.15, 0.015, 0.28), paper, Vector3(0.55, 0, 0))
 		page.add_child(sheet)
 		_pages.append(page)
 	var glow := OmniLight3D.new()
@@ -90,12 +99,12 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	# Flap: the covers beat like wings and the loose pages riffle. The pages
-	# you stand on stay flat (the collision box doesn't move).
+	# Flap: the pages underneath riffle from side to side like wings, and the
+	# covers you stand on rock just a little (the collision box stays flat).
 	_flap_t += delta
 	var beat := sin(_flap_t * 7.0 + phase * 10.0)
-	_left.rotation.z = deg_to_rad(-6.0 - 14.0 * beat)
-	_right.rotation.z = deg_to_rad(6.0 + 14.0 * beat)
+	_left.rotation.z = deg_to_rad(-3.0 - 4.0 * beat)
+	_right.rotation.z = deg_to_rad(3.0 + 4.0 * beat)
 	for i in _pages.size():
-		var flick := sin(_flap_t * 5.0 + i * 1.7 + phase * 6.0)
+		var flick := sin(_flap_t * 6.0 + i * 1.3 + phase * 6.0)
 		_pages[i].rotation.z = deg_to_rad(clampf(90.0 + 85.0 * flick, 10.0, 170.0))
