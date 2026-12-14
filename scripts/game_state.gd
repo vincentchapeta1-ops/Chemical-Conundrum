@@ -174,7 +174,8 @@ const QUESTIONS := {
 	},
 }
 
-## The riddle door (MS-PS1-2): chemical or physical change?
+## The riddle door (MS-PS1-2): chemical or physical change? You need RIDDLE_COUNT
+## right answers; a wrong one brings a different riddle from this list.
 const CHANGES := [
 	{"text": "An iron nail left in the rain turns red-brown and flaky.", "chemical": true,
 		"why": "Rust is a new substance with new properties."},
@@ -196,6 +197,22 @@ const CHANGES := [
 		"why": "A new solid (a precipitate) formed from the two liquids."},
 	{"text": "A puddle in the cistern freezes into a sheet of ice.", "chemical": false,
 		"why": "Ice is still H₂O. Freezing only changes the state, from liquid to solid."},
+	{"text": "Baking soda and vinegar are mixed, and they fizz and foam.", "chemical": true,
+		"why": "The bubbles are a new gas, CO₂, that wasn't there before."},
+	{"text": "A match is struck and bursts into flame.", "chemical": true,
+		"why": "Burning makes new substances (smoke, ash and CO₂) and gives off light and thermal energy."},
+	{"text": "A sliced apple left on the table turns brown.", "chemical": true,
+		"why": "The apple reacts with oxygen in the air and makes new brown substances."},
+	{"text": "An egg is fried, and the clear part turns white and solid.", "chemical": true,
+		"why": "Heat turns the egg into new substances. You can't turn it back into a raw egg."},
+	{"text": "A sheet of paper is torn into tiny pieces.", "chemical": false,
+		"why": "Every piece is still paper. Only the size and shape changed."},
+	{"text": "A chocolate bar melts in a warm hand.", "chemical": false,
+		"why": "It is still chocolate, just a liquid now. It hardens again when it cools."},
+	{"text": "A cold mirror fogs up with tiny drops of water.", "chemical": false,
+		"why": "Water vapor in the air condensed into liquid drops. It is still H₂O."},
+	{"text": "A lump of clay is squashed flat.", "chemical": false,
+		"why": "It is still the same clay. Only its shape changed."},
 ]
 const RIDDLE_COUNT := 4
 

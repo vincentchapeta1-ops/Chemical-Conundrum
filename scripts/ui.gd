@@ -43,8 +43,9 @@ var _thermo_canvas: Control
 var _locked := false     # modal that must not be closed with Esc
 
 # Riddle state
-var _riddles: Array = []
-var _riddle_i := 0
+var _riddles: Array = []        # riddles still to ask, in order (a missed one goes to the back)
+var _riddle: Dictionary = {}    # the riddle on screen
+var _riddle_right := 0          # correct answers so far
 
 
 func _ready() -> void:
@@ -238,19 +239,21 @@ func objective() -> String:
 		return "freeze the water into ice and slide across"
 	if not "stone" in done:
 		return "brew a potion in the Chalk Quarry"
-	if not v.has("Hall of Elements"):
+	if not v.has("The Ember Steps") and not v.has("Hall of Elements"):
 		return "freeze a path over the flooded quarry, chalk the ROUGH stone under the walkway, then climb"
+	if not f.has("crossed"):
+		var burning := LevelData.FIRE_STEPS.filter(func(st): return st[1]).size()
+		if f.get("embers", 0) < burning:
+			return "cross the Ember Steps: put out the burning stones with water (%d/%d), then double jump from stone to stone" \
+				% [f.get("embers", 0), burning]
+		return "double jump across the Ember Steps to the floor by the basin"
 	if not f.has("dam"):
 		return "climb to the ice dam (chalk sticks to the ROUGH stone) and melt it"
 	if not f.has("steam"):
 		return "freeze a path to the island, light the grate's coals, then pour on water"
 	if not f.has("riddles"):
 		return "ride the steam up to the balcony and the riddle door"
-	var burning := LevelData.FIRE_STEPS.filter(func(st): return st[1]).size()
-	if f.get("embers", 0) < burning:
-		return "cross the Ember Steps: put out the burning stones with water (%d/%d), then double jump across" \
-			% [f.get("embers", 0), burning]
-	return "double jump across the Ember Steps and escape into the sunlight!"
+	return "escape into the sunlight!"
 
 
 func show_potion_tip() -> void:
@@ -904,15 +907,23 @@ func equation_text(r: Dictionary, coeffs: Array) -> String:
 # ================================================================ riddle door (MS-PS1-2)
 
 func open_riddles() -> void:
-	var pool: Array = GameState.CHANGES.duplicate()
-	pool.shuffle()
-	_riddles = pool.slice(0, GameState.RIDDLE_COUNT)
-	_riddle_i = 0
+	_riddles = GameState.CHANGES.duplicate()
+	_riddles.shuffle()
+	_riddle_right = 0
+	_next_riddle()
+
+
+## Puts up the next riddle in the queue. A wrong answer doesn't count and
+## brings a DIFFERENT riddle (so you can't just pick the other button); the
+## missed one goes to the back of the queue and only comes round again after
+## all the others.
+func _next_riddle() -> void:
+	_riddle = _riddles.pop_front()
 	_show_riddle()
 
 
 func _show_riddle() -> void:
-	if _riddle_i >= _riddles.size():
+	if _riddle_right >= GameState.RIDDLE_COUNT:
 		_open_modal(true)
 		_title("The door rumbles open!", 40, Color(0.6, 1.0, 0.6))
 		_text("\"Well done, apprentice. You can tell when a NEW substance forms and when a substance only changes its shape or state. Go, and be free!\"")
@@ -920,27 +931,37 @@ func _show_riddle() -> void:
 			close_modal()
 			riddles_solved.emit()]])
 		return
-	var rd: Dictionary = _riddles[_riddle_i]
+	var rd := _riddle
 	_open_modal()
-	_title("The Riddle Door  (%d of %d)" % [_riddle_i + 1, _riddles.size()], 32, Color(0.8, 0.65, 1.0))
+	_title("The Riddle Door  (riddle %d of %d)" % [_riddle_right + 1, GameState.RIDDLE_COUNT], 32, Color(0.8, 0.65, 1.0))
 	_text("\"Is this a CHEMICAL change (a new substance forms) or a PHYSICAL change (same substance, new shape or state)?\"", 19, Color(0.8, 0.8, 0.9))
 	_title(rd["text"], 26, Color(1, 1, 1))
 	var ui_refs := {}
-	_choices(["Chemical change: a new substance forms", "Physical change: still the same substance"], func(i, btn):
+	ui_refs.choices = _choices(["Chemical change: a new substance forms", "Physical change: still the same substance"], func(i, _btn):
+		for b: Button in ui_refs.choices.get_children():
+			b.disabled = true
+		var kind: String = "a CHEMICAL" if rd["chemical"] else "a PHYSICAL"
 		if (i == 0) == rd["chemical"]:
 			GameState.stats["first_try"] += 1
 			ui_refs.fb.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6))
 			ui_refs.fb.text = "Correct! " + rd["why"]
-			ui_refs.cont.visible = true
+			ui_refs.next.visible = true
 		else:
 			GameState.stats["tries"] += 1
-			btn.disabled = true
-			ui_refs.fb.text = "\"Not so, apprentice!\" Think: is there a NEW substance with new properties? Try again.")
+			ui_refs.fb.text = "\"Not so, apprentice!\" It is %s change: %s\nThat one doesn't count. Answer a different riddle instead." % [kind, rd["why"]]
+			ui_refs.other.visible = true)
 	ui_refs.fb = _text("", 20, Color(1, 0.75, 0.5))
-	ui_refs.cont = _button_row([["Next", func():
-		_riddle_i += 1
-		_show_riddle()]])
-	ui_refs.cont.visible = false
+	ui_refs.next = _button_row([["Next", func():
+		_riddle_right += 1
+		if _riddle_right >= GameState.RIDDLE_COUNT:
+			_show_riddle()
+		else:
+			_next_riddle()]])
+	ui_refs.next.visible = false
+	ui_refs.other = _button_row([["Try a different riddle", func():
+		_riddles.push_back(rd)
+		_next_riddle()]])
+	ui_refs.other.visible = false
 	_tag("MS-PS1-2  Use properties to decide whether a chemical reaction happened")
 
 

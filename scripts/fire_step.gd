@@ -1,6 +1,7 @@
 class_name FireStep
 extends StaticBody3D
-## A stone pillar standing in the Ember Steps' pit (LevelData.FIRE_STEPS).
+## A round stone pillar standing in the Ember Steps' pit (LevelData.FIRE_STEPS).
+## Round, so a jump to it is the same from any direction (no corners to land on).
 ## While its top is on fire it throws you off the moment you land on it: put
 ## the fire out with water first. (Water absorbs thermal energy from the
 ## flames, the same reaction as the wall of fire at the very start.)
@@ -8,7 +9,8 @@ extends StaticBody3D
 signal doused
 signal burned          # it just threw the apprentice off
 
-const SIZE := 2.0             # the top is SIZE x SIZE metres
+const SIZE := 2.6             # the top is a circle SIZE metres across
+const RADIUS := SIZE / 2.0
 const KNOCK := Vector3(6.0, 6.5, 0.0)   # sideways (away from the middle) and up
 
 var burning := true
@@ -29,17 +31,18 @@ func setup(top: Vector3, is_burning: bool) -> void:
 	stone.uv1_triplanar = true
 	stone.uv1_world_triplanar = true
 	stone.uv1_scale = Vector3.ONE * 0.5
-	add_child(Models.box(Vector3(SIZE - 0.25, depth, SIZE - 0.25), stone, Vector3(0, -depth / 2.0 - 0.2, 0)))
-	add_child(Models.box(Vector3(SIZE, 0.35, SIZE), stone, Vector3(0, -0.175, 0)))
+	add_child(_round(Models.cylinder(RADIUS - 0.14, depth, stone, Vector3(0, -depth / 2.0 - 0.2, 0))))
+	add_child(_round(Models.cylinder(RADIUS, 0.35, stone, Vector3(0, -0.175, 0))))
 	var cs := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(SIZE, depth, SIZE)
+	var shape := CylinderShape3D.new()
+	shape.radius = RADIUS
+	shape.height = depth
 	cs.shape = shape
 	cs.position.y = -depth / 2.0
 	add_child(cs)
 	# A bed of coals on top: glowing while it burns, grey ash once it's out.
 	_coals = Models.mat(Color(1.0, 0.42, 0.1), 2.5)
-	var bed := Models.box(Vector3(SIZE - 0.45, 0.06, SIZE - 0.45), _coals, Vector3(0, 0.03, 0))
+	var bed := _round(Models.cylinder(RADIUS - 0.22, 0.06, _coals, Vector3(0, 0.03, 0)))
 	bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bed)
 	_flames = _fire_particles()
@@ -57,13 +60,27 @@ func setup(top: Vector3, is_burning: bool) -> void:
 		_go_out(false)
 
 
+## Smoother sides than the default cylinder: these are big and close up.
+static func _round(m: MeshInstance3D) -> MeshInstance3D:
+	(m.mesh as CylinderMesh).radial_segments = 32
+	return m
+
+
+## A flat disc on the top for the flames and sparks to come out of.
+static func _disc(p: CPUParticles3D, radius: float) -> void:
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_height = 0.1
+	p.emission_ring_radius = radius
+	p.emission_ring_inner_radius = 0.0
+
+
 func _fire_particles() -> CPUParticles3D:
 	var f := CPUParticles3D.new()
 	f.amount = 56
 	f.lifetime = 0.6
 	f.position.y = 0.1
-	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	f.emission_box_extents = Vector3(SIZE / 2.0 - 0.3, 0.05, SIZE / 2.0 - 0.3)
+	_disc(f, RADIUS - 0.3)
 	f.direction = Vector3.UP
 	f.spread = 8
 	f.gravity = Vector3(0, 1.0, 0)
@@ -99,8 +116,7 @@ func _spark_particles() -> CPUParticles3D:
 	s.amount = 12
 	s.lifetime = 1.6
 	s.position.y = 0.4
-	s.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	s.emission_box_extents = Vector3(SIZE / 2.0 - 0.3, 0.1, SIZE / 2.0 - 0.3)
+	_disc(s, RADIUS - 0.3)
 	s.direction = Vector3.UP
 	s.spread = 25
 	s.gravity = Vector3(0, 0.5, 0)
@@ -125,8 +141,7 @@ func hit(point: Vector3, _kind: String) -> bool:
 	if not burning:
 		return false
 	var d := point - global_position
-	var reach := SIZE / 2.0 + 0.8
-	return absf(d.x) < reach and absf(d.z) < reach and d.y > -1.5 and d.y < 3.0
+	return Vector2(d.x, d.z).length() < RADIUS + 0.8 and d.y > -1.5 and d.y < 3.0
 
 
 func on_potion(k: String, _point: Vector3) -> void:
@@ -155,8 +170,7 @@ func _go_out(puff: bool) -> void:
 		steam.amount = 40
 		steam.lifetime = 1.6
 		steam.position.y = 0.3
-		steam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		steam.emission_box_extents = Vector3(0.8, 0.1, 0.8)
+		_disc(steam, RADIUS - 0.4)
 		steam.direction = Vector3.UP
 		steam.spread = 20
 		steam.gravity = Vector3(0, 0.6, 0)
@@ -186,8 +200,7 @@ func _physics_process(delta: float) -> void:
 		return
 	for p: Player in get_tree().get_nodes_in_group("player"):
 		var d := p.global_position - global_position
-		var edge := SIZE / 2.0 + 0.3
-		if absf(d.x) < edge and absf(d.z) < edge and d.y > -0.4 and d.y < 2.0:
+		if Vector2(d.x, d.z).length() < RADIUS + 0.3 and d.y > -0.4 and d.y < 2.0:
 			# Thrown back off the side you came from.
 			var out := Vector3(d.x, 0, d.z)
 			if out.length() < 0.2:

@@ -123,7 +123,8 @@ func _clear_fx() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	if kind == "F" and is_instance_valid(_light_node) and not is_open:
-		_light_node.light_energy = 3.0 + sin(_t * 17.0) * 0.5 + sin(_t * 7.0) * 0.4
+		# ("dim" is 0 while the player is in a dark room: see Main._update_darkness)
+		_light_node.light_energy = (3.0 + sin(_t * 17.0) * 0.5 + sin(_t * 7.0) * 0.4) * _light_node.get_meta("dim", 1.0)
 
 
 func _build_fire() -> void:

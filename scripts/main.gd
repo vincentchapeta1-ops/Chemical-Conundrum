@@ -120,6 +120,9 @@ func _physics_process(delta: float) -> void:
 		var c := level.cell_at(player.global_position)
 		if level.is_floor(c.x, c.y) and absf(player.global_position.y - level.height(c.x, c.y)) < 0.3:
 			GameState.checkpoint = level.cell_pos(c.x, c.y) + Vector3(0, 0.1, 0)
+			# Over the Ember Steps: on the strip of floor along the basin.
+			if LevelData.EMBER_LANDING.has_point(c) and not GameState.flags.has("crossed"):
+				GameState.add_flag("crossed")
 
 
 ## Somewhere to come back to after a fall: not in the dark, not in reach of
@@ -220,16 +223,24 @@ func _update_darkness(delta: float) -> void:
 	env.ambient_light_energy = lerpf(0.6, lerpf(0.02, 0.14, _near_light), _in_dark)
 	env.fog_density = lerpf(0.008, lerpf(0.1, 0.035, _near_light), _in_dark)
 	env.fog_light_color = Color(0.1, 0.08, 0.15).lerp(Color.BLACK, _in_dark)
-	env.glow_enabled = _dark < 0.5
+	# Glow fades out rather than switching off: turning it off swaps the
+	# screen's post-processing shader, which has to be compiled on the spot.
+	env.glow_intensity = 0.8 * clampf(1.0 - 2.0 * _dark, 0.0, 1.0)
 	moon.light_energy = lerpf(0.5, 0.0, _in_dark)
 	_glow.light_energy = 0.6 * _dark
 	# Lamps elsewhere have no shadows, so their light would leak through the
-	# walls into a dark room: switch them off while the player is in the dark.
+	# walls into a dark room: dim them to nothing while the player is in the
+	# dark. (They stay switched on: hiding a light changes the shader every
+	# surface near it needs, and compiling those all at once made the game
+	# freeze for a moment on the way into the mine, above all on iPads.)
 	var lamps_on := zone == null
 	if lamps_on != _lamps_on:
 		_lamps_on = lamps_on
-		for l in get_tree().get_nodes_in_group("lamp"):
-			(l as Node3D).visible = lamps_on
+		for l: Light3D in get_tree().get_nodes_in_group("lamp"):
+			if not l.has_meta("energy"):
+				l.set_meta("energy", l.light_energy)
+			l.set_meta("dim", 1.0 if lamps_on else 0.0)
+			l.light_energy = l.get_meta("energy") * l.get_meta("dim")
 	if zone and not _dark_told.has(zone.zone_name):
 		_dark_told[zone.zone_name] = true
 		ui.show_toast("It's pitch dark in the %s! You can't see the chasms. You need something that gives off LIGHT." % zone.zone_name)
@@ -324,7 +335,9 @@ func _place_objects() -> void:
 			GameState.flags["embers"] = GameState.flags.get("embers", 0) + 1
 			GameState.inventory_changed.emit())   # the goal shows the count
 		fire_steps.append(st)
-	_ember_pit(LevelData.EMBER_PIT)
+	var crust := _crust_material()
+	for rect: Rect2i in LevelData.EMBER_PIT:
+		_ember_pit(rect, crust)
 	for i in LevelData.BOOKS.size():
 		var spec: Array = LevelData.BOOKS[i]
 		var b := FlyingBook.new()
@@ -349,11 +362,8 @@ func _place_objects() -> void:
 					pc.setup(_along_x(c.x, c.y), dz)
 
 
-## A dull red glow and drifting sparks at the bottom of the Ember Steps' pit.
-func _ember_pit(rect: Rect2i) -> void:
-	var size := Vector3(rect.size.x * Level.CELL, 0.0, rect.size.y * Level.CELL)
-	var mid := Vector3((rect.position.x + rect.size.x / 2.0) * Level.CELL, Level.PIT + 0.08,
-		(rect.position.y + rect.size.y / 2.0) * Level.CELL)
+## Dark cooled crust with glowing cracks, for the bottom of the Ember Steps' pit.
+func _crust_material() -> StandardMaterial3D:
 	var crust := StandardMaterial3D.new()
 	var cracks := _crack_texture()
 	crust.albedo_texture = cracks
@@ -365,11 +375,19 @@ func _ember_pit(rect: Rect2i) -> void:
 	crust.uv1_triplanar = true
 	crust.uv1_world_triplanar = true
 	crust.uv1_scale = Vector3.ONE / 3.0   # one tile every 3 m
+	return crust
+
+
+## A red glow and drifting sparks over one rectangle of the Ember Steps' pit.
+func _ember_pit(rect: Rect2i, crust: Material) -> void:
+	var size := Vector3(rect.size.x * Level.CELL, 0.0, rect.size.y * Level.CELL)
+	var mid := Vector3((rect.position.x + rect.size.x / 2.0) * Level.CELL, Level.PIT + 0.08,
+		(rect.position.y + rect.size.y / 2.0) * Level.CELL)
 	var glow := Models.box(Vector3(size.x, 0.05, size.z), crust, mid)
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(glow)
 	var embers := CPUParticles3D.new()
-	embers.amount = 40
+	embers.amount = maxi(12, rect.get_area() / 2)
 	embers.lifetime = 3.5
 	embers.position = mid + Vector3(0, 0.3, 0)
 	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -390,7 +408,7 @@ func _ember_pit(rect: Rect2i) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.35, 0.1)
 	light.light_energy = 1.4
-	light.omni_range = 14.0
+	light.omni_range = maxf(size.x, size.z) / 2.0 + 6.0
 	light.position = mid + Vector3(0, 2.5, 0)
 	add_child(light)
 

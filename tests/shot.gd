@@ -56,18 +56,18 @@ func _ready() -> void:
 		["12b_storeroom_fire", Vector2i(32, 5), 180.0, -10.0],
 		["13_quarry", Vector2i(44, 4), 0.0, -8.0],
 		["13b_quarry_flood", Vector2i(44, 4), 180.0, -4.0],
-		["14_final_a", Vector2i(44, 19), 90.0, -6.0],
-		["15_final_dam", Vector2i(38, 19), 70.0, 2.0],
-		["16_final_island", Vector2i(35, 24), 90.0, -6.0],
+		["14_final_a", Vector2i(34, 26), 60.0, -6.0],
+		["15_final_dam", Vector2i(34, 23), 15.0, 2.0],
+		["16_final_island", Vector2i(34, 24), 90.0, -6.0],
 		["18_riddle", Vector2i(26, 24), 90.0, -6.0],
 		["17_steam_pan", Vector2i(28, 23), 150.0, -20.0],
-		["30_ember_steps", Vector2i(23, 27), 120.0, -10.0],
-		["30b_ember_from_door", Vector2i(23, 24), 160.0, -24.0],
+		["30_ember_steps", Vector2i(46, 19), 140.0, -14.0],
+		["30b_ember_from_walkway", Vector2i(44, 17), 150.0, -26.0],
+		["30d_ember_from_landing", Vector2i(34, 28), -75.0, -12.0],
 		["24_hall_south", Vector2i(8, 19), 180.0, -10.0],
 		["25_hall_west", Vector2i(6, 21), 90.0, -10.0],
 		["26_forge", Vector2i(20, 18), 160.0, -12.0],
-		["27_elements_south", Vector2i(36, 30), 180.0, -12.0],
-		["28_side_room", Vector2i(36, 20), 0.0, -10.0],
+		["27_elements_south", Vector2i(34, 30), 160.0, -12.0],
 		["29_workshop_south", Vector2i(4, 30), 180.0, -14.0],
 	]
 	for v in views:
@@ -95,6 +95,28 @@ func _ready() -> void:
 	await _view("21d_mine_bridge", Vector2i(18, 4), -90.0, -12.0)
 	await _view("21e_mine_gate", Vector2i(28, 4), -90.0, -6.0)
 	await _view("21f_mine_ice_wall", Vector2i(22, 14), 0.0, -6.0)
+	if _wanted("21g_ram_slot"):
+		# One stone ram up close, from over the chasm: at rest in its slot, then out.
+		var ram: Pusher = main.pushers[1]
+		var cam := Camera3D.new()
+		main.add_child(cam)
+		var face := ram.global_position + Vector3(-1.0, 1.0, 0)
+		cam.global_position = face + Vector3(3.6, 0.9, 2.6)
+		cam.look_at(face)
+		cam.make_current()
+		var lamp := OmniLight3D.new()     # the mine is dark: light the close-up
+		lamp.light_energy = 2.5
+		lamp.omni_range = 9.0
+		cam.add_child(lamp)
+		for n in ["21g_ram_slot_in", "21g_ram_slot_out"]:
+			var want_out: bool = n.ends_with("out")
+			for i in 400:
+				if (ram._out > 0.99) == want_out and (want_out or ram._out < 0.01):
+					break
+				await _f(1)
+			await _snap(n)
+		main.player.camera.make_current()
+		cam.queue_free()
 	for m in main.moats:
 		for c in m.cells:
 			if c.x <= 36 and c.y <= 10:
@@ -147,7 +169,7 @@ func _ready() -> void:
 	if _wanted("30c_ember_doused"):
 		var st: FireStep = main.fire_steps[0]
 		st.on_potion("water", st.global_position)
-		await _goto(Vector2i(23, 27), 120.0, -10.0)
+		await _goto(Vector2i(45, 20), 160.0, -16.0)
 		await _f(20); await _snap("30c_ember_doused")
 	for r in GameState.REACTIONS:
 		if not r["id"] in GameState.completed:
@@ -155,6 +177,15 @@ func _ready() -> void:
 	ui.show_book()
 	await _f(5); await _snap("24_book")
 	ui.close_modal()
+	if _wanted("18b_riddle_wrong"):
+		# A wrong answer at the riddle door: why, and a different riddle next.
+		await _goto(Vector2i(25, 24), 90.0, -6.0)
+		ui.open_riddles()
+		await _f(3)
+		var rd: Dictionary = ui._riddle
+		_click(ui.modal_box, "Physical change" if rd["chemical"] else "Chemical change")
+		await _f(5); await _snap("18b_riddle_wrong")
+		ui.close_modal()
 	ui.show_win()
 	await _f(5); await _snap("25_win")
 	get_tree().quit()
@@ -196,3 +227,11 @@ func _snap(n: String) -> void:
 		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out.path_join(n + ".png"))
+
+
+## Presses the first visible button in `n` whose text starts with `prefix`.
+func _click(n: Node, prefix: String) -> void:
+	for b: Button in n.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.begins_with(prefix):
+			b.pressed.emit()
+			return

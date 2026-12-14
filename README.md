@@ -34,11 +34,13 @@ A 3D educational adventure game made with **Godot 4.4**. You play a young mage, 
 | 2 | Great Hall | water (fire wall) | baking soda + vinegar → **Fizz Boots** |
 | 3 | The Broken Stair | double jump onto a pillar, then ride two **flying books** over the chasm. They fly cover-up, and the stack of pages underneath fans apart a little and closes again | iron + O₂ in the gallery → **Heat Potion** |
 | 4 | Forge | heat (ice wall) | magnesium + O₂ → **Flare Potion** |
-| 5 | Dark Mine | flare: find and light **all 5 braziers** to open the iron gate out of the mine. One is behind a wall of ice (**heat**). Stone rams shove you toward chasms and iron weights swing over a narrow bridge, and nothing glows: you only see them by flare or brazier light | |
+| 5 | Dark Mine | flare: find and light **all 5 braziers** to open the iron gate out of the mine. One is behind a wall of ice (**heat**). Stone rams slide out of slots in the walls to shove you toward chasms, and iron weights swing over a narrow bridge. Nothing glows: you only see them by flare or brazier light | |
 | 6 | Frozen Cistern | water: one ingredient is in a storeroom behind a **wall of fire** | Ba(OH)₂ + NH₄Cl → **Frost Potion** |
 | 7 | Chalk Quarry | frost (ice bridge over the cistern) | CaCl₂ + Na₂CO₃ → **Chalk Potion** |
-| 8 | Hall of Elements | the quarry's far end is flooded and walled in marble: **frost** a path across, then **chalk** the rough stone under the high walkway and climb | the Riddle Door |
-| 9 | The Ember Steps | **water** on each burning stone, then double jump from stone to stone | the way out |
+| 8 | The Ember Steps (Hall of Elements) | the quarry's far end is flooded and walled in marble: **frost** a path across, then **chalk** the rough stone under the high walkway and climb. Then **water** on each burning stone, and double jump from stone to stone | the rest of the hall |
+| 9 | Hall of Elements | chalk, heat, frost, flare and water (below) | the Riddle Door and the way out |
+
+**The Ember Steps** are the first part of the Hall of Elements. The quarry walkway comes out high on the hall's wall; you drop down onto a little floor, and a pit of glowing coals lies between you and the rest of the hall. Three round stone pillars stand in the pit, and every one of them is on fire. Land on a burning stone and the heat throws you back into the pit. Throw **water** to put each fire out (the water absorbs the flames' thermal energy), then double jump from stone to stone to the floor along the basin. The walls are marble, so chalk can't make a way around.
 
 **The Hall of Elements** is one connected puzzle. The Riddle Door is up on a balcony across a big empty basin, and the hall's walls are polished marble that chalk can't stick to. To get there:
 
@@ -48,16 +50,14 @@ A 3D educational adventure game made with **Godot 4.4**. You play a young mage, 
 4. On the island, light the low pan of coals under the steam grate with a **flare** (it's too low to stand on and jump up to the balcony),
 5. then throw **water** on the hot coals: it boils into a column of steam (a physical change) that carries you up to the balcony.
 
-Answer the **Riddle Door**'s riddles (chemical or physical change?) to open it.
-
-**The Ember Steps** are behind the Riddle Door: three stone pillars stand in a pit of glowing coals, and every one of them is on fire. Land on a burning stone and the heat throws you back into the pit. Throw **water** to put each fire out (the water absorbs the flames' thermal energy), then double jump from stone to stone and up to the ledge with the way out into the sunlight. The room is walled in marble, so chalk can't make a way around.
+Answer the **Riddle Door**'s riddles (chemical or physical change?) to open it, and walk out into the sunlight. Each riddle needs one answer: get it wrong and the door explains why, and then asks a **different** riddle instead (no second guess at the same one). It takes 4 right answers, drawn from 18 riddles.
 
 ## California NGSS alignment (Middle School, MS-PS1)
 
 | Standard | Where it appears in the game |
 |---|---|
 | **MS-PS1-1** Develop models to describe the atomic composition of simple molecules and extended structures | *Model the molecule* step: students build H₂O, Fe₂O₃ and CaCO₃ from atoms (CPK-colored ball model, with a distractor atom). Formulas with brackets, like Ba(OH)₂, are explained when you pick them up. |
-| **MS-PS1-2** Analyze and interpret data on the properties of substances before and after they interact to determine if a chemical reaction has occurred | *Observe* step: gas bubbles, a blinding light, a temperature drop and a solid precipitate as evidence of new substances. Plus the **Riddle Door**: 4 random chemical-vs-physical change scenarios. |
+| **MS-PS1-2** Analyze and interpret data on the properties of substances before and after they interact to determine if a chemical reaction has occurred | *Observe* step: gas bubbles, a blinding light, a temperature drop and a solid precipitate as evidence of new substances. Plus the **Riddle Door**: 4 right answers to random chemical-vs-physical change scenarios (a wrong answer brings a different scenario). |
 | **MS-PS1-5** Develop and use a model to describe how the total number of atoms does not change in a chemical reaction and thus mass is conserved | *Balance the equation* step for every reaction, with a live atom-count table (reactants vs. products), and a question on why an open cup loses mass when CO₂ escapes. |
 | **MS-PS1-6** Undertake a design project to construct, test, and modify a device that either releases or absorbs thermal energy by chemical processes | *Thermal energy* step: an animated thermometer shows the temperature change and students classify it as exothermic or endothermic. Then they *use* the energy: exothermic potions melt ice, an endothermic one freezes water. The heat potion is the real hand-warmer reaction, and the frost potion is a classic classroom demonstration that freezes a wet flask to the table. |
 
@@ -109,7 +109,9 @@ tools/               make_textures.py (marble and ice), export_filter.py (smalle
 
 Only the animation packs the game uses (General, MovementBasic and Simulation) go into the web export; the others stay in the project for later.
 
-Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the camera to look at the target, rides the flying books, dodges the rams and weights, puts out the Ember Steps and checks each puzzle. It also checks that no piece of furniture, cauldron or brazier can be used as a step up to a high ledge to skip a puzzle:
+**Keeping the Dark Mine smooth.** In a web browser the graphics card has to build a new shader the first time something is drawn in a new way, and on an iPad that can freeze the game for a few seconds. So walking into the dark doesn't switch the lamps elsewhere off or turn the glow effect off (either one would make every wall need new shaders): the lamps are dimmed to zero brightness and the glow fades to nothing instead (`_update_darkness` in `scripts/main.gd`).
+
+Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the camera to look at the target, rides the flying books, dodges the rams and weights, puts out the Ember Steps and checks each puzzle, including that you can't jump past a burning stone and that a wrong riddle answer brings a different riddle. It also checks that no piece of furniture, cauldron or brazier can be used as a step up to a high ledge to skip a puzzle:
 
 ```bash
 godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn
