@@ -1,11 +1,14 @@
 class_name FlyingBook
 extends AnimatableBody3D
 ## A huge enchanted spellbook flying face down (LevelData.BOOKS): you stand on
-## its cover while its pages riffle and flap underneath it like wings. It
-## glides back and forth between two points.
+## its cover while the covers rock gently at the spine and the pages underneath
+## fan apart a little and close again, sheet by sheet. It glides back and forth
+## between two points.
 
 const SIZE := Vector3(2.4, 0.3, 1.7)  # the open book you stand on
 const COVERS := [Color(0.55, 0.12, 0.14), Color(0.13, 0.25, 0.55), Color(0.15, 0.42, 0.25)]
+const SHEETS := 6              # page sheets on each side of the spine
+const SHEET_T := 0.025         # thickness of one sheet
 
 var from := Vector3.ZERO      # world position of the middle of the top, at each end
 var to := Vector3.ZERO
@@ -15,7 +18,8 @@ var _t := 0.0
 var _flap_t := 0.0
 var _left: Node3D
 var _right: Node3D
-var _pages: Array[Node3D] = []
+var _pages: Array[Node3D] = []    # each sheet hinges at the spine
+var _covers: Array[Node3D] = []
 var _visual: Node3D             # the book itself, upside down
 
 
@@ -50,8 +54,21 @@ func setup(a: Vector3, b: Vector3, seconds: float, phase_frac: float, index: int
 		var half := Node3D.new()
 		half.position = Vector3(0, -0.12, 0)
 		_visual.add_child(half)
-		half.add_child(Models.box(Vector3(SIZE.x / 2.0, 0.06, SIZE.z), cover, Vector3(side * SIZE.x / 4.0, -0.1, 0)))
-		half.add_child(Models.box(Vector3(SIZE.x / 2.0 - 0.1, 0.16, SIZE.z - 0.14), paper, Vector3(side * (SIZE.x / 4.0 - 0.02), 0.02, 0)))
+		var board := Models.box(Vector3(SIZE.x / 2.0, 0.06, SIZE.z), cover, Vector3(side * SIZE.x / 4.0, -0.1, 0))
+		half.add_child(board)
+		_covers.append(board)
+		# The pages: a stack of separate sheets, each hinged at the spine, so
+		# they can fan apart a little (see _process).
+		for i in SHEETS:
+			var hinge := Node3D.new()
+			hinge.position = Vector3(0, -0.06 + (i + 0.5) * SHEET_T, 0)
+			hinge.set_meta("side", side)
+			hinge.set_meta("index", i)
+			half.add_child(hinge)
+			var inset := 0.004 * i      # inner sheets a touch smaller, like a real page block
+			hinge.add_child(Models.box(Vector3(SIZE.x / 2.0 - 0.1 - inset, SHEET_T * 0.8, SIZE.z - 0.14 - inset),
+				paper, Vector3(side * (SIZE.x / 4.0 - 0.02), 0, 0)))
+			_pages.append(hinge)
 		half.add_child(Models.box(Vector3(0.06, 0.07, SIZE.z), gold, Vector3(side * (SIZE.x / 2.0 - 0.03), -0.09, 0)))
 		# A gold rune on the cover (on top once the book is turned over).
 		var rune := MeshInstance3D.new()
@@ -66,14 +83,6 @@ func setup(a: Vector3, b: Vector3, seconds: float, phase_frac: float, index: int
 			_left = half
 		else:
 			_right = half
-	# Loose pages that riffle underneath.
-	for i in 5:
-		var page := Node3D.new()
-		page.position = Vector3(0, 0.08, -0.6 + i * 0.3)
-		_visual.add_child(page)
-		var sheet := Models.box(Vector3(SIZE.x / 2.0 - 0.15, 0.015, 0.28), paper, Vector3(0.55, 0, 0))
-		page.add_child(sheet)
-		_pages.append(page)
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.85, 0.5)
 	glow.light_energy = 0.6
@@ -99,12 +108,27 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	# Flap: the pages underneath riffle from side to side like wings, and the
-	# covers you stand on rock just a little (the collision box stays flat).
+	# The covers you stand on rock just a little at the spine (the collision
+	# box stays flat), and the sheets of paper underneath fan apart a little
+	# and close up again, so you can see it's a book full of pages.
 	_flap_t += delta
 	var beat := sin(_flap_t * 7.0 + phase * 10.0)
 	_left.rotation.z = deg_to_rad(-3.0 - 4.0 * beat)
 	_right.rotation.z = deg_to_rad(3.0 + 4.0 * beat)
-	for i in _pages.size():
-		var flick := sin(_flap_t * 6.0 + i * 1.3 + phase * 6.0)
-		_pages[i].rotation.z = deg_to_rad(clampf(90.0 + 85.0 * flick, 10.0, 170.0))
+	var spread := 1.2 + 1.0 * (0.5 + 0.5 * sin(_flap_t * 3.0 + phase * 6.0))   # degrees between sheets
+	for page in _pages:
+		var i: int = page.get_meta("index")
+		var side: float = page.get_meta("side")
+		var ripple := 0.25 * sin(_flap_t * 5.0 + i * 0.9 + phase * 6.0)
+		page.rotation.z = side * deg_to_rad(maxf(0.0, i * spread + ripple * i))
+
+
+## How far apart the outermost sheets are fanned (degrees), for the tests.
+func page_spread() -> float:
+	var lo := INF
+	var hi := -INF
+	for page in _pages:
+		if page.get_meta("side") > 0.0:
+			lo = minf(lo, page.rotation.z)
+			hi = maxf(hi, page.rotation.z)
+	return rad_to_deg(hi - lo)

@@ -9,6 +9,7 @@ const TOP := 10.0              # height of the castle walls and ceiling
 const DOOR_H := 4.0            # stone arch over a doorway
 const HIGH_DOOR_H := 9.0       # ...and over a high doorway
 const PIT := -6.0
+const RAM_SLOT_H := BLOCK_H   # the opening a stone ram (E) slides out of
 const WATER_BED := -2.5
 const HEIGHTS := {".": 0.0, ",": 0.0, ";": 5.0, "_": 1.0, "=": 2.5, "^": 5.0, "p": PIT, "~": WATER_BED}
 const BLOCK := "retro/wall"
@@ -120,6 +121,8 @@ var cols := 0
 var _batch := Models.Batch.new()
 var _body: StaticBody3D
 var decor_cells := {}          # Vector2i -> true: cells with solid furniture
+var prop_shapes: Array[CollisionShape3D] = []   # the solid furniture's boxes (tests check none is a step up to a ledge)
+var ram_slots := {}            # Vector2i -> true: wall cells with a slot a stone ram (E) slides out of
 var _fill_rng := RandomNumberGenerator.new()
 static var _shelf_cache := {}
 
@@ -136,6 +139,10 @@ func build() -> void:
 	_batch.looks["marble"] = Models.world_textured("marble", 0.5, 0.08)
 	_fill_rng.seed = 4242
 	_make_gen_models()
+	for cell in object_cells("E"):
+		var slot: Vector2i = cell + wall_side(cell.x, cell.y)
+		if is_wall(slot.x, slot.y):
+			ram_slots[slot] = true
 	_build_collision()
 	_build_floors()
 	_build_blocks()
@@ -346,6 +353,12 @@ func _build_blocks() -> void:
 			var lo := lowest_neighbor(c, r)
 			if lo == INF:
 				continue
+			if is_wall(c, r) and ram_slots.has(Vector2i(c, r)):
+				# A stone ram's slot: an opening one block high at the bottom
+				# (the Pusher lines it), so the ram slides out of a real hole
+				# instead of through solid stone.
+				_stack(c, r, TOP, maxf(lo, RAM_SLOT_H))
+				continue
 			if is_wall(c, r):
 				# Some walls that face a ground-level room get a window.
 				var window_dir := Vector2i.ZERO
@@ -455,7 +468,7 @@ func _build_decor() -> void:
 			if ch(c, r) != "." or objects[r][c] != "." or _in_dark_room(c, r):
 				continue
 			for d in NEIGHBORS_4:
-				if not is_wall(c + d.x, r + d.y):
+				if not is_wall(c + d.x, r + d.y) or ram_slots.has(Vector2i(c, r) + d):
 					continue
 				n += 1
 				if n % 6 == 0:
@@ -587,6 +600,7 @@ func _place_decor(info: Array, c: int, r: int, slide := 0.0, turn := 0.0) -> Tra
 		cs.shape = shape
 		cs.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, size.y / 2.0, 0))
 		_body.add_child(cs)
+		prop_shapes.append(cs)
 	return xf
 
 
@@ -896,7 +910,7 @@ func _dress_walls() -> void:
 				continue
 			var room := room_of(Vector2i(c, r))
 			for d in NEIGHBORS_4:
-				if not is_wall(c + d.x, r + d.y):
+				if not is_wall(c + d.x, r + d.y) or ram_slots.has(Vector2i(c, r) + d):
 					continue
 				var b := Basis(Vector3.UP, atan2(-float(d.x), -float(d.y)))   # +Z away from the wall
 				var wall := Vector3(c * CELL + CELL / 2.0, 0, r * CELL + CELL / 2.0) + Vector3(d.x, 0, d.y) * (CELL / 2.0)

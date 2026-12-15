@@ -1,9 +1,10 @@
 class_name SteamVent
 extends Node3D
-## A brazier standing on an iron grate (LevelData "V"). Light the coals with a
+## A low pan of coals on an iron grate (LevelData "V"). Light the coals with a
 ## flare, then throw water on the fire: the fire's thermal energy boils the
 ## water into a column of steam that carries you up. The water also puts the
-## fire out, so it has to be lit again for the next ride.
+## fire out, so it has to be lit again for the next ride. (The pan is kept low
+## so you can't simply stand on it and jump up to the balcony.)
 
 signal steamed
 
@@ -27,6 +28,7 @@ func setup() -> void:
 		grate.add_child(Models.box(Vector3(2.6, 0.06, 0.08), iron, Vector3(0, 0.03, -1.0 + i * 0.5)))
 		grate.add_child(Models.box(Vector3(0.08, 0.06, 2.6), iron, Vector3(-1.0 + i * 0.5, 0.03, 0)))
 	brazier = Brazier.new()
+	brazier.low = true
 	brazier.light_range = 9.0
 	add_child(brazier)
 	_steam = _make_steam()

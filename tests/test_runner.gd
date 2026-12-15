@@ -275,8 +275,8 @@ func _count(prefix: String) -> int:
 
 
 func _any_lamp_on() -> bool:
-	for l in get_tree().get_nodes_in_group("lamp"):
-		if (l as Node3D).visible:
+	for l: Light3D in get_tree().get_nodes_in_group("lamp"):
+		if l.is_visible_in_tree() and l.light_energy > 0.01:
 			return true
 	return false
 
@@ -346,11 +346,13 @@ func _brew(ingredients: Array) -> Dictionary:
 func _run() -> void:
 	await _chemistry_checks()
 	_decor_checks()
+	_skip_checks()
 	await _workshop()
 	await _great_hall()
 	await _forge_and_mine()
 	await _cistern()
 	await _quarry()
+	await _ember_steps()
 	await _final_hall()
 
 
@@ -377,7 +379,7 @@ func _decor_checks() -> void:
 	var bottles := 0
 	for i in Level.FLASK_COLORS.size():
 		bottles += _count("gen/flask-%d|" % i)
-	check(bottles > 30 and _count("gen/jar|") > 10, "...and potion bottles and jars (%d bottles)" % bottles)
+	check(bottles > 24 and _count("gen/jar|") > 10, "...and potion bottles and jars (%d bottles)" % bottles)
 	check(_count("gen/wall-shelf|") >= 4, "wall shelves hang on the walls (%d)" % _count("gen/wall-shelf|"))
 	check(_count("gen/tapestry|") >= 8, "tapestries hang high on the walls (%d)" % _count("gen/tapestry|"))
 	check(_count("gen/oak|") > 100, "oak beams and posts frame the stone walls (%d)" % _count("gen/oak|"))
@@ -393,6 +395,118 @@ func _decor_checks() -> void:
 	# Everything on a bookcase shelf stays inside the bookcase.
 	var shelves: Array = Level._shelves("furniture/bookcaseClosedWide")
 	check(shelves.size() == 3, "found the 3 shelves inside the wide bookcase")
+
+
+## The furthest you can get sideways in one go and land `rise` metres higher:
+## run, jump, and (with Fizz Boots, if `double`) jump again in mid-air at the
+## best moment. Includes some slack: the round bottom of the capsule slides up
+## onto a corner, you can still jump just after running off an edge ("coyote
+## time"), and the capsule's width at both ends. -1 = too high to reach at all.
+func _max_reach(rise: float, double := true) -> float:
+	var g := Player.GRAVITY
+	var v := Player.JUMP_VELOCITY
+	var r := rise - 0.35
+	var best := -1.0
+	if v * v - 2.0 * g * r >= 0.0:          # one jump
+		best = (v + sqrt(v * v - 2.0 * g * r)) / g
+	if double:
+		for i in 201:
+			var t1 := i * (2.0 * v / g) / 200.0   # when the second jump is pressed
+			var y1 := v * t1 - 0.5 * g * t1 * t1
+			var disc := v * v - 2.0 * g * (r - y1)
+			if disc >= 0.0:
+				best = maxf(best, t1 + (v + sqrt(disc)) / g)
+	if best < 0.0:
+		return -1.0
+	return (best + Player.COYOTE_TIME) * Player.WALK_SPEED + 0.7
+
+
+## Gap between two rectangles on the ground (Rect2 in x/z metres).
+func _gap(a: Rect2, b: Rect2) -> float:
+	var dx := maxf(0.0, maxf(a.position.x - b.end.x, b.position.x - a.end.x))
+	var dz := maxf(0.0, maxf(a.position.y - b.end.y, b.position.y - a.end.y))
+	return Vector2(dx, dz).length()
+
+
+## Gap between two places on the ground: a Rect2, or a round one given as
+## Vector3(x, z, radius).
+func _gap_round(a: Variant, b: Variant) -> float:
+	if a is Rect2 and b is Rect2:
+		return _gap(a, b)
+	if a is Vector3 and b is Vector3:
+		return maxf(0.0, Vector2(a.x - b.x, a.y - b.y).length() - a.z - b.z)
+	var c: Vector3 = a if a is Vector3 else b
+	var r: Rect2 = b if a is Vector3 else a
+	var near := Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
+	return maxf(0.0, near.distance_to(Vector2(c.x, c.y)) - c.z)
+
+
+## Like a player: run toward `goal` until `stop` metres from it (the edge you
+## jump from), then jump and double jump, without stopping in between.
+func _leap(goal: Vector3, stop: float) -> void:
+	Input.action_press("move_forward")
+	for f in 120:
+		if _steer(goal) <= stop:
+			break
+		await get_tree().physics_frame
+	await _jump_to_point(goal)
+
+
+## Is there a wall between two points on the ground?
+func _wall_between(a: Vector2, b: Vector2) -> bool:
+	var n := int(ceil(a.distance_to(b) / 0.4))
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		var c := lv.cell_at(Vector3(p.x, 0, p.y))
+		if lv.is_wall(c.x, c.y):
+			return true
+	return false
+
+
+## Nothing you can stand on (furniture, barrels, crates, braziers, cauldrons)
+## may be a step up to a 5 m ledge you're meant to reach some other way.
+func _skip_checks() -> void:
+	var steps := []    # [footprint Rect2, top height, what]
+	for cs: CollisionShape3D in lv.prop_shapes:
+		var box: BoxShape3D = cs.shape
+		var o := cs.global_position
+		var half := Vector2(box.size.x, box.size.z).length() / 2.0   # covers a turned box
+		steps.append([Rect2(o.x - half, o.z - half, half * 2.0, half * 2.0), o.y + box.size.y / 2.0, "furniture at %s" % lv.cell_at(o)])
+	for n in main.find_children("*", "Brazier", true, false):
+		var b: Brazier = n
+		var rad := 0.62 if b.low else 0.32
+		var o := b.global_position
+		steps.append([Rect2(o.x - rad, o.z - rad, rad * 2.0, rad * 2.0), o.y + (0.34 if b.low else 1.2), "brazier at %s" % lv.cell_at(o)])
+	for n in main.find_children("*", "Cauldron", true, false):
+		var o: Vector3 = n.global_position
+		steps.append([Rect2(o.x - 0.65, o.z - 0.65, 1.3, 1.3), o.y + 1.2, "cauldron at %s" % lv.cell_at(o)])
+	var bad := []
+	var tallest := 0.0
+	for st in steps:
+		var foot: Rect2 = st[0]
+		var top: float = st[1]
+		var under := lv.cell_at(Vector3(foot.get_center().x, 0, foot.get_center().y))
+		tallest = maxf(tallest, top - lv.height(under.x, under.y))
+		for r in lv.rows:
+			for c in lv.cols:
+				var h := lv.height(c, r)
+				if lv.is_wall(c, r) or h < 4.9 or h - lv.height(under.x, under.y) <= 4.0:
+					continue    # not a high ledge, or one you can reach from the floor here anyway
+				var reach := _max_reach(h - top)
+				var cell := Rect2(c * Level.CELL, r * Level.CELL, Level.CELL, Level.CELL)
+				if reach < 0.0 or _gap(foot, cell) > reach:
+					continue
+				if _wall_between(foot.get_center(), cell.get_center()):
+					continue
+				bad.append("%s -> ledge %s" % [st[2], Vector2i(c, r)])
+				break
+	check(steps.size() > 40 and bad.is_empty(),
+		"nothing you can stand on is a step up to a 5 m ledge (%d things checked, tallest %.1f m)%s"
+			% [steps.size(), tallest, "" if bad.is_empty() else ": " + ", ".join(bad.slice(0, 6))])
+	# The model agrees with what was found by playing: a 1.2 m brazier right by
+	# the balcony let you jump up, and the low pan of coals doesn't.
+	check(_max_reach(5.0 - 1.2) > 0.8 and _max_reach(5.0 - 0.34) < 0.0,
+		"standing on a 1.2 m brazier you could reach a 5 m ledge; on the low pan of coals you can't")
 
 
 func _workshop() -> void:
@@ -482,12 +596,20 @@ func _great_hall() -> void:
 	var a := glide.global_position
 	var b := lift.global_position
 	var flap: float = lift._left.rotation.z
-	await _frames(45)
+	var spreads: Array[float] = []
+	for f in 45:
+		spreads.append(lift.page_spread())
+		await get_tree().physics_frame
 	check(glide.global_position.distance_to(a) + lift.global_position.distance_to(b) > 0.3 \
 		and absf(lift._left.rotation.z - flap) > 0.01,
-		"the flying books move, flapping their pages")
-	check(lift._pages.all(func(pg: Node3D): return pg.global_position.y < lift.global_position.y - 0.2),
-		"the books fly cover-up, with their pages flapping underneath")
+		"the flying books move, their covers rocking a little at the spine")
+	var under := true
+	for pg: Node3D in lift._pages:
+		var cover: Node3D = lift._covers[0 if pg.get_meta("side") < 0.0 else 1]
+		under = under and pg.get_child(0).global_position.y < cover.global_position.y - 0.02
+	check(under and lift._pages.size() >= 8, "the books fly cover-up, with a stack of page sheets underneath")
+	check(spreads.max() - spreads.min() > 2.0 and spreads.max() < 20.0,
+		"the sheets fan apart a little and close again (%.0f-%.0f degrees), no flapping pages" % [spreads.min(), spreads.max()])
 	await _place(2, 17, 0.0)
 	await _jump_to(Vector2i(2, 15))
 	check(_on(Vector2i(2, 15), 2.5), "a double jump reaches the first pillar")
@@ -549,7 +671,7 @@ func _forge_and_mine() -> void:
 	await _walk_to(Vector2i(20, 15))
 	await _frames(60)
 	check(lv.room_at(player.global_position) == "Dark Mine" and main._dark > 0.9, "the Dark Mine is pitch dark")
-	check(not _any_lamp_on(), "lamps outside are switched off so no light leaks in")
+	check(not _any_lamp_on(), "lamps outside are dimmed to nothing so no light leaks in")
 	var r0 := respawns
 	await _place(24, 14, -90.0)
 	Input.action_press("move_forward")
@@ -761,20 +883,13 @@ func _quarry() -> void:
 	check(_on(Vector2i(44, 11), 5.0), "from the ledge, a double jump reaches the high walkway (y=%.2f)" % player.global_position.y)
 	await _walk_to(Vector2i(44, 15))
 	await _walk_to(Vector2i(44, 17))
-	check(lv.room_at(player.global_position) == "Hall of Elements", "into the Hall of Elements")
-	await _walk_to(Vector2i(44, 18))
-	await _frames(40)
+	check(lv.room_at(player.global_position) == "The Ember Steps" and _on(Vector2i(44, 17), 5.0),
+		"along the walkway into the Hall of Elements, high over the Ember Steps")
 
 
 func _final_hall() -> void:
 	var basin: Moat = main.dam.basin
 	check(basin != null and basin.dry, "the big basin in the Hall of Elements is empty")
-	# Marble walls: chalk won't stick.
-	await _place(40, 19, 0.0)
-	var n := _ledges().size()
-	await _aim_at(Vector3(81.0, 2.0, 34.0))
-	await _throw("stone", 80)
-	check(_ledges().size() == n and _toast().contains("marble"), "chalk slides off the marble walls")
 	# The basin is dry: nothing to freeze, and you can't cross it.
 	await _place(34, 24, 90.0)
 	await _aim_at(Vector3(62.0, Level.WATER_BED, 49.0))
@@ -791,7 +906,7 @@ func _final_hall() -> void:
 	await _throw("heat", 100)
 	check(not main.dam.is_melted, "a potion thrown from the floor can't reach the ice dam")
 	# 1) Chalk on the rough stone, 2) climb to the dam.
-	await _place(36, 17, 90.0)
+	await _place(35, 17, 90.0)
 	await _aim_at(Vector3(68.0, 2.4, 35.0))
 	await _throw("stone", 90)
 	var ledge: ChalkLedge = main._chalk.back()
@@ -819,13 +934,21 @@ func _final_hall() -> void:
 	check(ok, "slide over the ice to the island")
 	await _jump_to(Vector2i(26, 24))
 	check(player.global_position.y < 4.0, "the balcony is too high to jump to")
+	# The coals sit in a low pan on the grate: it's no step up to the balcony.
+	player.global_position = main.vent.brazier.global_position + Vector3(0, 0.5, 0)
+	player.velocity = Vector3.ZERO
+	await _frames(15)
+	check(player.is_on_floor() and player.global_position.y > 0.25 and player.global_position.y < 0.5,
+		"the coals sit in a low pan (you can stand on it: y=%.2f)" % player.global_position.y)
+	await _jump_to(Vector2i(26, 24))
+	check(player.global_position.y < 4.0, "...but even from the pan the balcony is out of reach")
 	await _place(28, 24, 90.0)
-	n = _ledges().size()
+	var n := _ledges().size()
 	await _aim_at(Vector3(54.0, 2.0, 49.0))
 	await _throw("stone", 80)
 	check(_ledges().size() == n, "and its marble wall won't take a chalk ledge")
 	# 5) Flare lights the coals, 6) water on the hot coals makes steam.
-	var top: Vector3 = main.vent.brazier.global_position + Vector3(0, 1.1, 0)
+	var top: Vector3 = main.vent.brazier.global_position + Vector3(0, main.vent.brazier.coal_y, 0)
 	player.global_position = main.vent.global_position + Vector3(1.5, 0.1, 0)
 	player.face(90.0)
 	player.pitch = -18.0
@@ -858,16 +981,122 @@ func _final_hall() -> void:
 	await _use(25, 24, 90.0)
 	check(GameState.ui_open, "the riddle door asks its riddles")
 	for i in GameState.RIDDLE_COUNT:
-		var rd: Dictionary = ui._riddles[ui._riddle_i]
+		# Answer wrong first: it doesn't count, the buttons lock, and a
+		# different riddle comes up (no second guess at the same one).
+		var rd: Dictionary = ui._riddle
 		_press("Physical change" if rd["chemical"] else "Chemical change")
-		check(not _find_button(ui.modal_box, "Next").is_visible_in_tree(), "riddle %d: wrong answer rejected" % (i + 1))
+		var right_btn := _find_button(ui.modal_box, "Chemical change" if rd["chemical"] else "Physical change")
+		check(right_btn.disabled and not _find_button(ui.modal_box, "Next").is_visible_in_tree() \
+			and _find_button(ui.modal_box, "Try a different riddle").is_visible_in_tree() and ui._riddle_right == i,
+			"riddle %d: a wrong answer doesn't count, and you can't just pick the other answer" % (i + 1))
+		_press("Try a different riddle")
+		check(ui._riddle != rd, "riddle %d: a different riddle comes up instead" % (i + 1))
+		rd = ui._riddle
 		_press("Chemical change" if rd["chemical"] else "Physical change")
 		_press("Next")
+	check(ui._riddle_right == GameState.RIDDLE_COUNT, "%d right answers open the door" % GameState.RIDDLE_COUNT)
 	_press("Continue")
 	await _frames(100)
-	check(ui.objective().contains("escape"), "the goal is now to escape")
+	check(ui.objective().contains("escape"), "the goal is now to escape (%s)" % ui.objective())
 	await _place(25, 24, 90.0)
 	await _walk_to(Vector2i(22, 24), 200)
 	await _frames(10)
 	check(main._won, "walked through the riddle door and escaped the castle!")
 	print("Completed reactions: ", GameState.completed, "  potions thrown: ", GameState.stats["throws"])
+
+
+## The start of the Hall of Elements: off the end of the quarry walkway, down
+## onto a little floor, and across a pit of embers on three burning stones to
+## the strip of floor along the empty basin.
+func _ember_steps() -> void:
+	var steps: Array = main.fire_steps
+	check(steps.size() == 3 and steps.all(func(st: FireStep): return st.burning),
+		"the Ember Steps: three burning stones over a pit of embers")
+	check(ui.objective().contains("Ember Steps") and ui.objective().contains("0/3"),
+		"the goal is to cross the Ember Steps (%s)" % ui.objective())
+	await _walk_to(Vector2i(45, 17))
+	await _walk_to(Vector2i(45, 19), 200)
+	await _frames(30)
+	check(_on(Vector2i(45, 19), 0.0) and lv.room_at(player.global_position) == "The Ember Steps",
+		"drop down off the walkway onto the floor by the pit")
+	for st: FireStep in steps:
+		check(st.global_position.y < 0.3 and lv.room_at(st.global_position) == "The Ember Steps",
+			"a stone stands in the pit, its top level with the floor")
+
+	# Every burning stone has to be put out on the way across: you can't jump
+	# past one, from the floor, the end of the walkway or the stone before it.
+	var places := {"floor": [Rect2(90, 36, 4, 6), 0.0], "floor corner": [Rect2(92, 34, 2, 2), 0.0],
+		"walkway end": [Rect2(86, 34, 6, 2), 5.0], "basin side": [Rect2(68, 34, 2, 30), 0.0],
+		"basin side top": [Rect2(70, 34, 2, 8), 0.0]}
+	for i in steps.size():   # round stones: Vector3(x, z, radius)
+		var p: Vector3 = steps[i].global_position
+		places["stone %d" % (i + 1)] = [Vector3(p.x, p.z, FireStep.RADIUS), p.y]
+	var can_reach := func(skip: String) -> bool:
+		var seen := {"floor": true, "floor corner": true, "walkway end": true}
+		var todo := seen.keys()
+		while not todo.is_empty():
+			var a: String = todo.pop_back()
+			for b: String in places:
+				if seen.has(b) or b == skip:
+					continue
+				var reach := _max_reach(places[b][1] - places[a][1])
+				if reach >= 0.0 and _gap_round(places[a][0], places[b][0]) <= reach:
+					seen[b] = true
+					todo.append(b)
+		return seen.has("basin side") or seen.has("basin side top")
+	check(can_reach.call(""), "you can get across on the stones")
+	var needed := true
+	for i in steps.size():
+		needed = needed and not can_reach.call("stone %d" % (i + 1))
+	check(needed, "...and every burning stone is on the only way across (you can't jump past one)")
+	var hops := ["floor", "stone 1", "stone 2", "stone 3"]
+	var all_double := true
+	for i in 3:
+		var g := _gap_round(places[hops[i]][0], places[hops[i + 1]][0])
+		all_double = all_double and g > _max_reach(0.0, false) and g < _max_reach(0.0) - 2.0
+	check(all_double, "each hop onto a stone takes a double jump, with room to spare")
+	# The walls are marble, so chalk can't make a way round.
+	await _place(45, 20, 180.0)
+	var n := _ledges().size()
+	await _aim_at(Vector3(94.0, 2.0, 46.0))
+	await _throw("stone", 80)
+	check(_ledges().size() == n and _toast().contains("marble"), "the walls are marble: no chalk ledges round the fire")
+
+	# Jump onto a burning stone and the fire throws you off.
+	var a: FireStep = steps[0]
+	await _place(45, 20, 180.0)
+	var r0 := respawns
+	await _jump_to_point(a.global_position)
+	await _frames(60)
+	check(a.burning and player.floor_body != a and (respawns > r0 or _toast().contains("FIRE")),
+		"jump onto a burning stone and the fire throws you off")
+	# The wrong potions don't help; water does.
+	await _place(45, 20, 180.0)
+	await _aim_at(a.global_position + Vector3(0, 0.1, 0))
+	await _throw("heat", 60)
+	check(a.burning and _toast().contains("hotter"), "a heat potion only makes the fire burn hotter")
+	await _throw("frost", 60)
+	check(a.burning, "frost crystals just sizzle away on the fire")
+	await _throw("water", 60)
+	check(not a.burning and _toast().contains("absorbs thermal energy"), "water puts the burning stone out")
+	check(ui.objective().contains("1/3"), "the goal counts the stones put out (%s)" % ui.objective())
+	# Across, putting each fire out from the stone before it. Run to the edge,
+	# then jump and double jump straight away (no need to wait for the top of
+	# the first jump: the hops aren't as far as the longest double jump).
+	await _leap(a.global_position, _gap_round(places["floor"][0], places["stone 1"][0]) + FireStep.RADIUS + 0.4)
+	check(player.floor_body == a, "double jump onto the first stone")
+	for i in [1, 2]:
+		var st: FireStep = steps[i]
+		await _aim_at(st.global_position + Vector3(0, 0.1, 0))
+		await _throw("water", 60)
+		check(not st.burning, "put out stone %d from the one before it" % (i + 1))
+		await _leap(st.global_position, _gap_round(places["stone %d" % i][0], places["stone %d" % (i + 1)][0]) + FireStep.RADIUS + 0.4)
+		check(player.floor_body == st, "double jump across to stone %d (%s)" % [i + 1, player.global_position])
+	check(ui.objective().contains("Ember Steps") and not ui.objective().contains("water"),
+		"every fire is out: now jump across (%s)" % ui.objective())
+	await _jump_to(Vector2i(34, 27))
+	await _frames(20)
+	check(_on(Vector2i(34, 27), 0.0) and GameState.flags.has("crossed"),
+		"jump down onto the floor along the basin: across the Ember Steps")
+	check(lv.room_at(player.global_position) == "Hall of Elements" and ui.objective().contains("dam"),
+		"next, the ice dam (%s)" % ui.objective())
