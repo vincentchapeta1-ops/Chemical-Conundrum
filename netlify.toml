@@ -1,0 +1,27 @@
+[build]
+publish = "build/web"
+command = '''
+set -eu
+godot_version=4.4.1
+godot_tmp=$(mktemp -d)
+trap 'rm -r -- "$godot_tmp"' EXIT
+godot_bin="$godot_tmp/Godot_v${godot_version}-stable_linux.x86_64"
+download_url="https://downloads.godotengine.org/?flavor=stable&version=$godot_version"
+
+curl -fsSL --retry 3 "$download_url&platform=linux.64&slug=linux.x86_64.zip" -o "$godot_tmp/editor.zip"
+unzip -q "$godot_tmp/editor.zip" -d "$godot_tmp"
+chmod +x "$godot_bin"
+
+export XDG_DATA_HOME="$godot_tmp/data"
+template_dir="$XDG_DATA_HOME/godot/export_templates/${godot_version}.stable"
+mkdir -p "$template_dir"
+curl -fsSL --retry 3 "$download_url&platform=templates&slug=export_templates.tpz" -o "$godot_tmp/templates.tpz"
+unzip -jq "$godot_tmp/templates.tpz" templates/web_nothreads_release.zip -d "$template_dir"
+
+"$godot_bin" --headless --path . --import
+mkdir -p build/web
+"$godot_bin" --headless --path . --export-release 'Web (iPad and Chromebook)' build/web/index.html
+for artifact in index.html index.js index.wasm index.pck; do
+  test -s "build/web/$artifact"
+done
+'''
