@@ -379,7 +379,7 @@ func show_intro() -> void:
 	_text("You are an apprentice alchemist. Your master vanished, and a spell has sealed the castle with fire, ice, darkness and deep water!\n\n"
 		+ "Gather ingredients and brew them at an alchemy cauldron. Every reaction you master becomes a potion in your tool pouch. "
 		+ "Throw potions to change the castle around you. A true alchemist knows the first law: atoms are never created or destroyed. They only rearrange into new substances.")
-	_text("Move: WASD or arrow keys  •  Look: drag the mouse, or Q / R  •  Jump: Space  •  Use: E  •  Throw: F (it flies where you look)  •  Choose a potion: 1-5\n"
+	_text("Move: WASD or arrow keys  •  Look: drag the mouse, or Q / R  •  Jump: Space  •  Use: E  •  Throw: F (it flies the way you face; look up or down to throw farther or nearer)  •  Choose a potion: 1-5\n"
 		+ "iPad: left thumb moves, drag on the right side to look, tap a potion in the pouch, and use the JUMP, USE and THROW buttons.", 18, Color(0.7, 0.85, 1.0))
 	_button_row([["Begin", _start]])
 

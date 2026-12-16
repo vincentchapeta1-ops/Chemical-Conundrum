@@ -8,6 +8,7 @@ const GRAVITY := 16.0
 const MAX_TIME := 3.0
 
 var kind := ""
+var thrown_from := Vector3.ZERO
 var _vel := Vector3.ZERO
 var _t := 0.0
 var _exclude: Array[RID] = []
@@ -21,6 +22,7 @@ var water_y := Callable()
 func launch(k: String, from: Vector3, vel: Vector3, exclude: Array[RID]) -> void:
 	kind = k
 	_exclude = exclude
+	thrown_from = from
 	global_position = from
 	_vel = vel
 	_dress()

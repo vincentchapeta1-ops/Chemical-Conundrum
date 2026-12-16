@@ -15,13 +15,22 @@ const PACKS := {
 }
 const LOOPING := ["Idle_A", "Walking_A", "Running_A", "Jump_Idle", "Cheering"]
 
-## Game states -> [clip, speed]
+## Game states -> [clip, speed, where to start in the clip (optional)]
 const ANIMS := {
 	"idle": ["Idle_A", 1.0], "walk": ["Walking_A", 1.0], "run": ["Running_A", 1.0],
 	"jump": ["Jump_Start", 1.0], "fall": ["Jump_Idle", 1.0], "land": ["Jump_Land", 1.6],
 	"hit": ["Hit_A", 1.0], "interact": ["Interact", 1.4], "pickup": ["PickUp", 1.4],
-	"throw": ["Throw", 1.5], "dance": ["Cheering", 1.0],
+	"throw": ["Throw", 1.6, 0.2], "dance": ["Cheering", 1.0],   # (the throw skips the clip's slow start)
 }
+
+## The throw: the arm winds back, then whips forward. THROW_RELEASE seconds
+## into the "Throw" clip it passes the shoulder, at the top of its swing and
+## going fastest: that's when the bottle leaves the hand...
+const THROW_RELEASE := 0.66
+## ...from about here (metres from the Mage's feet; +Z is the way it faces,
+## -X its right hand).
+const HAND_AT_RELEASE := Vector3(-0.41, 0.92, 0.32)
+const HAND_BONE := "handslot.r"   # KayKit's spot in the right hand for holding things
 
 static var _library: AnimationLibrary
 
@@ -30,6 +39,8 @@ var anim: AnimationPlayer
 var _rig: Node3D
 var _one_shot := ""
 var _state := ""
+var _hand: BoneAttachment3D   # follows the right hand
+var _held: Node3D             # what's in it
 
 
 static func library() -> AnimationLibrary:
@@ -88,6 +99,38 @@ func play_once(state: String, speed_mul := 1.0) -> void:
 	_one_shot = clip
 	_state = ""
 	anim.play(clip, 0.1, float(ANIMS[state][1]) * speed_mul)
+	if ANIMS[state].size() > 2:
+		anim.seek(ANIMS[state][2])
+
+
+## Seconds from starting the throw until the bottle leaves the hand.
+static func release_delay() -> float:
+	var a: Array = ANIMS["throw"]
+	return (THROW_RELEASE - float(a[2])) / float(a[1])
+
+
+## Puts something in the right hand (at `size` times its own size).
+func hold(item: Node3D, size := 1.0) -> void:
+	let_go()
+	if _hand == null:
+		_hand = BoneAttachment3D.new()
+		_hand.bone_name = HAND_BONE
+		skeleton.add_child(_hand)
+	_held = item
+	_hand.add_child(item)
+	# The rig is scaled to the Mage's height; keep the item its own size.
+	item.scale = Vector3.ONE * size / skeleton.global_basis.get_scale().x
+
+
+## Takes whatever is in the hand away; returns where it was.
+func let_go() -> Vector3:
+	if not is_instance_valid(_held):
+		_held = null
+		return to_global(HAND_AT_RELEASE)
+	var at := _held.global_position
+	_held.queue_free()
+	_held = null
+	return at
 
 
 func busy() -> bool:

@@ -567,30 +567,34 @@ func throw_potion() -> void:
 		return
 	_throw_cd = THROW_COOLDOWN
 	GameState.stats["throws"] += 1
-	var from := hand()
+	# The Mage winds up with the bottle in its hand (standing still), and it
+	# flies when the arm whips forward.
+	var mage := player.look
+	var delay := Apprentice.release_delay()
+	player.act("throw", delay + 0.1)
+	mage.hold(Models.flask(GameState.POTIONS[kind]["color"], 2.0), 0.8)
+	await get_tree().create_timer(delay, false).timeout
+	if not is_instance_valid(player):
+		return
+	var from := mage.let_go()
 	var potion := Potion.new()
 	add_child(potion)
 	potion.water_y = water_y
 	potion.landed.connect(_on_potion_landed)
-	player.act("throw", 0.35)
-	var target := aim_point()
-	player.face_point(target)
-	potion.launch(kind, from, throw_velocity(from, target), [player.get_rid()])
+	potion.launch(kind, from, throw_velocity(from, aim_point()), [player.get_rid()])
 
 
-## Where a thrown potion leaves the apprentice's hand.
+## Where a thrown potion leaves the Mage's hand (see Apprentice.THROW_RELEASE).
 func hand() -> Vector3:
-	return player.global_position + Vector3(0, 1.5, 0) + player.forward() * 0.3
+	return player.look.to_global(Apprentice.HAND_AT_RELEASE)
 
 
-## What the middle of the screen points at. The camera looks along a line
-## through the point above the apprentice's head, so that is where a potion
-## goes: you aim by looking. (Open water has no collision: the line stops at
-## its surface.)
+## Where a potion thrown now is aimed: the first thing on a line from the
+## Mage's head, straight ahead the way it faces, tilted up or down like the
+## camera. (Open water has no collision: the line stops at its surface.)
 func aim_point() -> Vector3:
-	var from := player.cam_pivot.global_position
-	var dir := -player.cam_pivot.global_basis.z
-	var to := from + dir * 40.0
+	var from := player.global_position + Vector3(0, Player.CAM_HEIGHT, 0)
+	var to := from + player.aim_dir() * 40.0
 	var q := PhysicsRayQueryParameters3D.create(from, to)
 	q.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
