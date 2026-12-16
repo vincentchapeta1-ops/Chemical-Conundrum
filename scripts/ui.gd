@@ -28,6 +28,7 @@ var use_touch_text := false
 # Lab state
 var _selected: Array = []
 var _reaction: Dictionary = {}
+var _target: Dictionary = {}    # what the open cauldron makes
 var _stages: Array = []
 var _stage_i := 0
 var _coeffs: Array = []
@@ -197,7 +198,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func refresh_satchel() -> void:
 	var t := "[b]Satchel[/b]\n"
 	if GameState.inventory.is_empty():
-		t += "[color=#aaa](no ingredients: look for glowing ones)[/color]\n"
+		t += "[color=#aaa](empty: search chests, cupboards, crates and barrels)[/color]\n"
 	for key in GameState.inventory:
 		var c: Color = GameState.ITEMS[key]["color"] if GameState.ITEMS.has(key) else Color.WHITE
 		var n: int = GameState.inventory[key]
@@ -216,29 +217,29 @@ func objective() -> String:
 	var f: Dictionary = GameState.flags
 	var v: Dictionary = GameState.visited
 	if not "water" in done:
-		return "find H₂ and O₂, then brew at the cauldron"
+		return "search the Workshop for the reactants that make H₂O, then brew at the cauldron"
 	if f.get("fire", 0) < 1:
 		return "throw your water flask at the wall of fire"
 	if not "fizz" in done:
-		return "brew something in the Great Hall that helps you jump"
+		return "brew %s in the Great Hall: it helps you jump" % _makes("fizz")
 	if not "heat" in done:
 		return "ride the flying books up the Broken Stair to the gallery"
 	if f.get("ice", 0) < 1:
 		return "melt the wall of ice with a potion that RELEASES heat"
 	if not "flare" in done:
-		return "brew a new potion in the Forge"
+		return "brew %s in the Forge" % _makes("flare")
 	if not f.has("dark"):
 		return "find and light all 5 braziers in the Dark Mine to open its iron gate (%d/5 lit)" % f.get("braziers", 0)
 	if not v.has("Frozen Cistern"):
 		return "go through the iron gate into the Frozen Cistern"
 	if not "frost" in done:
 		if f.get("fire", 0) < 2:
-			return "brew a potion in the Frozen Cistern (one ingredient is in the burning storeroom)"
-		return "brew a potion in the Frozen Cistern"
+			return "brew %s in the Frozen Cistern (one reactant is in the burning storeroom)" % _makes("frost")
+		return "brew %s in the Frozen Cistern" % _makes("frost")
 	if not v.has("Chalk Quarry"):
 		return "freeze the water into ice and slide across"
 	if not "stone" in done:
-		return "brew a potion in the Chalk Quarry"
+		return "brew %s in the Chalk Quarry" % _makes("stone")
 	if not v.has("The Ember Steps") and not v.has("Hall of Elements"):
 		return "freeze a path over the flooded quarry, chalk the ROUGH stone under the walkway, then climb"
 	if not f.has("crossed"):
@@ -254,6 +255,10 @@ func objective() -> String:
 	if not f.has("riddles"):
 		return "ride the steam up to the balcony and the riddle door"
 	return "escape into the sunlight!"
+
+
+func _makes(id: String) -> String:
+	return GameState.products_text(GameState.reaction_by_id(id))
 
 
 func show_potion_tip() -> void:
@@ -377,7 +382,7 @@ func show_intro() -> void:
 	_open_modal(true)
 	_title("Chemical Conundrum", 48)
 	_text("You are an apprentice alchemist. Your master vanished, and a spell has sealed the castle with fire, ice, darkness and deep water!\n\n"
-		+ "Gather ingredients and brew them at an alchemy cauldron. Every reaction you master becomes a potion in your tool pouch. "
+		+ "Search the chests, cupboards, crates and barrels for ingredients. Each room's cauldron shows the formula of what it makes: work out which ingredients are the reactants, then brew. Every reaction you master becomes a potion in your tool pouch. "
 		+ "Throw potions to change the castle around you. A true alchemist knows the first law: atoms are never created or destroyed. They only rearrange into new substances.")
 	_text("Move: WASD or arrow keys  •  Look: drag the mouse, or Q / R  •  Jump: Space  •  Use: E  •  Throw: F (it flies the way you face; look up or down to throw farther or nearer)  •  Choose a potion: 1-5\n"
 		+ "iPad: left thumb moves, drag on the right side to look, tap a potion in the pouch, and use the JUMP, USE and THROW buttons.", 18, Color(0.7, 0.85, 1.0))
@@ -421,6 +426,7 @@ func show_book() -> void:
 				var p: Dictionary = GameState.POTIONS[r["potion"]]
 				_text("Potion: %s. %s" % [p["name"], p["use"]], 18, Color(1, 0.85, 0.5))
 	_text("Alchemist's notes:\n"
+		+ "• Choosing reactants: every kind of atom in the products must come from the reactants, and no other kind can go in. Atoms are only rearranged.\n"
 		+ "• Subscripts (small numbers) count the atoms in ONE molecule. Never change them!\n"
 		+ "• Coefficients (big numbers in front) count how many molecules there are.\n"
 		+ "• Signs of a chemical reaction: a gas forms, the color changes, a new solid (a precipitate) forms, light is given off, or the temperature changes.\n"
@@ -431,8 +437,10 @@ func show_book() -> void:
 
 # ================================================================ alchemy lab
 
-func open_lab() -> void:
+## Opens the cauldron that makes reaction `id`.
+func open_lab(id: String) -> void:
 	_selected.clear()
+	_target = GameState.reaction_by_id(id)
 	_show_lab_select()
 
 
@@ -440,11 +448,20 @@ func _show_lab_select() -> void:
 	_open_modal()
 	_reaction = {}
 	_title("Alchemy Cauldron", 36)
-	if GameState.inventory.is_empty():
-		_text("Your satchel is empty. Explore the castle to find ingredients!")
+	var products := GameState.products_text(_target)
+	_title("Makes:  %s" % products, 30, Color(1, 1, 1))
+	if _target["id"] in GameState.completed:
+		_text("You've already brewed %s here. %s" % [products,
+			"Your potion refills itself, so you never need to brew it again." if _target.has("potion")
+			else "Your Fizz Boots are already on your feet."]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_button_row([["Leave", close_modal]])
 		return
-	_text("Tap the ingredients to add to the cauldron, then press Brew.")
+	if GameState.inventory.is_empty():
+		_text("Your satchel is empty. Search the chests, cupboards, crates and barrels for ingredients!").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_button_row([["Leave", close_modal]])
+		return
+	_text("Which of your ingredients are the REACTANTS? Atoms are never made or destroyed, only rearranged: every kind of atom in %s has to come from the reactants, and no other kind can go in. Tap them, then press Brew." %
+		("the products" if _target["products"].size() > 1 else products))
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 12)
 	flow.add_theme_constant_override("v_separation", 12)
@@ -467,25 +484,47 @@ func _show_lab_select() -> void:
 
 
 func _on_mix() -> void:
-	if _selected.size() < 2:
-		_feedback.text = "Choose at least two ingredients."
+	var why := mix_problem(_target, _selected)
+	if why != "":
+		_feedback.text = why
+		if _selected.size() >= 2:
+			GameState.stats["tries"] += 1
 		return
-	var r := GameState.find_reaction(_selected)
-	if r.is_empty():
-		var partial := false
-		for rx in GameState.REACTIONS:
-			var all_in := true
-			for s in _selected:
-				if not s in rx["reactants"]:
-					all_in = false
-			partial = partial or all_in
-		_feedback.text = "Nothing happens... These belong together, but something is missing or extra." if partial \
-			else "Nothing happens. Not every pair of substances reacts. Try a different combination!"
-		return
+	var r := _target
 	_reaction = r
 	_stages = r["stages"]
 	_stage_i = 0
 	_next_stage()
+
+
+## Why `chosen` can't be the reactants of `r` ("" if they are), told with
+## conservation of atoms: every kind of atom in the products has to come from
+## the reactants, and nothing else can go in.
+func mix_problem(r: Dictionary, chosen: Array) -> String:
+	if chosen.size() < 2:
+		return "Choose at least two ingredients."
+	var products := GameState.products_text(r)
+	var in_products := GameState.elements_of(r["products"])
+	var where := "the products (%s)" % products if r["products"].size() > 1 else products
+	for k in chosen:
+		var extra := GameState.elements_of([k]).keys().filter(func(el): return not in_products.has(el))
+		if not extra.is_empty():
+			return "%s has %s atoms, but there %s no %s atoms in %s. Atoms can't disappear in a reaction, so %s can't be one of the reactants." % [
+				GameState.pretty(GameState.item_formula(k)), GameState.element_list(extra),
+				"are", " or ".join(extra), where, GameState.pretty(GameState.item_formula(k))]
+	var have := GameState.elements_of(chosen)
+	var missing := in_products.keys().filter(func(el): return not have.has(el))
+	if not missing.is_empty():
+		return "%s %s %s atoms, but none of your choices has any. Atoms can't appear from nothing: one of the reactants has to bring them." % [
+			where.left(1).to_upper() + where.substr(1), "has" if r["products"].size() == 1 else "have",
+			GameState.element_list(missing)]
+	var want: Array = r["reactants"].duplicate()
+	var pick := chosen.duplicate()
+	want.sort()
+	pick.sort()
+	if want != pick:
+		return "Those have the right kinds of atoms, but nothing happens. Check that you chose each reactant once and nothing extra."
+	return ""
 
 
 func _next_stage() -> void:
@@ -870,6 +909,12 @@ func _draw_thermometer() -> void:
 func _complete_reaction() -> void:
 	for k in _reaction["reactants"]:
 		GameState.add_item(k, -1)
+	# The decoys found in this room aren't needed any more: leave them here.
+	var left := []
+	for k in _reaction.get("decoys", []):
+		if GameState.has_item(k):
+			left.append(GameState.pretty(GameState.item_formula(k)))
+			GameState.add_item(k, -GameState.inventory[k])
 	GameState.add_potion(_reaction.get("potion", ""))
 	if not _reaction["id"] in GameState.completed:
 		GameState.completed.append(_reaction["id"])
@@ -882,6 +927,8 @@ func _complete_reaction() -> void:
 	_title("✦ Reaction complete! ✦", 40, Color(0.6, 1.0, 0.6))
 	_title(equation_text(r, r["answer"]), 30, Color(1, 1, 1))
 	_text(r["fact"])
+	if not left.is_empty():
+		_text("You leave the %s you didn't need by the cauldron." % " and ".join(left), 18, Color(0.75, 0.75, 0.85))
 	if r.has("potion"):
 		var p: Dictionary = GameState.POTIONS[r["potion"]]
 		var slot: int = GameState.potions.find(r["potion"]) + 1

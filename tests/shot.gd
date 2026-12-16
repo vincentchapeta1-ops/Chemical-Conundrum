@@ -26,7 +26,7 @@ func _ready() -> void:
 	await _snap("01_start")
 	# Lab screens
 	GameState.add_item("Ba(OH)2"); GameState.add_item("NH4Cl")
-	ui.open_lab(); ui._selected = ["Ba(OH)2", "NH4Cl"]; ui._on_mix()
+	ui.open_lab("frost"); ui._selected = ["Ba(OH)2", "NH4Cl"]; ui._on_mix()
 	await _f(3); await _snap("02_observe")
 	ui._next_stage(); ui._coeffs = [1, 2, 1, 1, 1]; ui._refresh_balance()
 	await _f(3); await _snap("03_balance")

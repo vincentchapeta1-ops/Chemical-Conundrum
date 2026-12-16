@@ -1,8 +1,12 @@
 class_name Cauldron
 extends Interactable
-## Alchemy cauldron: opens the reaction lab.
+## Alchemy cauldron: opens the reaction lab. Each one makes its room's
+## reaction (LevelData.CAULDRONS), and shows the products it makes over it.
 
 signal use_requested
+
+var reaction_id := ""
+var _label: Label3D
 
 
 func _ready() -> void:
@@ -46,16 +50,24 @@ func _ready() -> void:
 	bubbles.lifetime = 1.2
 	add_child(Models.cylinder(0.52, 0.02, Models.mat(Color(0.3, 0.9, 0.4), 2.0), Vector3(0, 1.1, 0)))
 	_light(Color(0.45, 1.0, 0.55), 1.6, 5.0, Vector3(0, 1.8, 0))
-	var label := Label3D.new()
-	label.font = ThemeDB.fallback_font   # bundled font with subscripts
-	label.text = "Alchemy Cauldron"
-	label.font_size = 84
-	label.outline_size = 16
-	label.pixel_size = 0.004
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = Color(0.7, 1.0, 0.7)
-	label.position.y = 2.0
-	add_child(label)
+	_label = Label3D.new()
+	_label.font = ThemeDB.fallback_font   # bundled font with subscripts
+	_label.text = "Alchemy Cauldron"
+	_label.font_size = 84
+	_label.outline_size = 16
+	_label.pixel_size = 0.004
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.modulate = Color(0.7, 1.0, 0.7)
+	_label.position.y = 2.0
+	add_child(_label)
+
+
+func setup(reaction: String) -> void:
+	reaction_id = reaction
+	var r := GameState.reaction_by_id(reaction)
+	if not r.is_empty():
+		_label.text = "Alchemy Cauldron\nMakes %s" % GameState.products_text(r)
+		_label.position.y = 2.2
 
 
 func prompt() -> String:

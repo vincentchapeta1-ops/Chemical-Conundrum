@@ -1,6 +1,6 @@
 # Chemical Conundrum
 
-A 3D educational adventure game made with **Godot 4.4**. You play a young mage, an apprentice alchemist trapped in a castle. Collect ingredients and brew real chemical reactions at alchemy cauldrons. Each reaction gives you a potion for your **tool pouch** (or a pair of Fizz Boots). Throw the potions to change the world around you: put out fire, melt ice, light braziers in a dark mine, freeze water into ice and splash chalk ledges onto walls to climb. The game works on **iPads in Safari** (no app install needed), Chromebooks and computers.
+A 3D educational adventure game made with **Godot 4.4**. You play a young mage, an apprentice alchemist trapped in a castle. Search chests, cupboards, crates and barrels for ingredients, work out from a product's formula which of them are the reactants, and brew real chemical reactions at alchemy cauldrons. Each reaction gives you a potion for your **tool pouch** (or a pair of Fizz Boots). Throw the potions to change the world around you: put out fire, melt ice, light braziers in a dark mine, freeze water into ice and splash chalk ledges onto walls to climb. The game works on **iPads in Safari** (no app install needed), Chromebooks and computers.
 
 ## How to play
 
@@ -9,11 +9,28 @@ A 3D educational adventure game made with **Godot 4.4**. You play a young mage, 
 | Move | WASD or arrow keys | Left thumb (a joystick appears where you touch) |
 | Look around | Drag with the mouse, or Q / R | Drag on the right side of the screen |
 | Jump (press again in mid-air with Fizz Boots) | Space | JUMP button |
-| Use / brew | E | USE button |
+| Search / use / brew | E | USE button |
 | Choose a potion | 1–5, or click a slot in the pouch | Tap a slot in the pouch |
 | Throw the potion | F | THROW button |
 
 **Aim by facing.** A potion flies the way the Mage faces, so walk or turn toward the target and throw. The camera's tilt sets how far: look down to throw close by, look up to throw higher and farther (the potion heads for the first thing on a line from the Mage's head, straight ahead and tilted like the camera). The Mage winds up with the bottle in its hand, and the bottle flies as the arm whips forward. There is no aiming ring and nothing locks on. A potion flies at most about 16 m and can't climb more than about 3 m, so some targets are out of reach until you get closer or higher. Potions refill themselves, so you can throw as many as you like. The wrong potion never breaks anything: the game explains why it didn't work.
+
+## Finding ingredients and choosing reactants
+
+Every room with a cauldron hides **four** ingredients in a **chest**, a **cupboard**, a **crate** and a **barrel** (golden glints drift up from the ones not yet searched). Walk up to one and press **E** (or USE): the lid or doors swing open, the ingredient floats up with its formula, and it goes into your satchel.
+
+Only two of the four are the reactants. Each cauldron shows the **formula of what it makes** over it (for example *Makes H₂O*), and students have to pick the reactants from their satchel by checking the atoms: every kind of atom in the products has to come from the reactants, and no other kind can go in. The other two ingredients are **decoys**, and each one has an element that isn't in the products. Pick one and the cauldron explains why it can't work, for example *"N₂ has nitrogen (N) atoms, but there are no N atoms in H₂O. Atoms can't disappear in a reaction, so N₂ can't be one of the reactants."* Leave a reactant out and it says which atoms would have nothing to come from.
+
+| Cauldron | Makes | Reactants | Decoys |
+|---|---|---|---|
+| Alchemist's Workshop | H₂O | H₂, O₂ | N₂ (nitrogen gas), CO₂ (carbon dioxide) |
+| Great Hall | NaCH₃COO + H₂O + CO₂ | NaHCO₃, CH₃COOH | NaCl (table salt), KNO₃ (saltpeter) |
+| The Broken Stair's gallery | Fe₂O₃ | Fe, O₂ | Cu (copper), S (sulfur) |
+| Forge | MgO | Mg, O₂ | C (charcoal), Zn (zinc) |
+| Frozen Cistern | BaCl₂ + NH₃ + H₂O | Ba(OH)₂ (in the burning storeroom), NH₄Cl | NaOH (lye), CuSO₄ (blue vitriol) |
+| Chalk Quarry | CaCO₃ + NaCl | CaCl₂, Na₂CO₃ | K₂CO₃ (potash), MgSO₄ (Epsom salt) |
+
+Once a reaction is brewed, its reactants are used up and its decoys are left by the cauldron, so the satchel only ever holds what the next room needs to choose from.
 
 ## Potions and what they do
 
@@ -56,9 +73,9 @@ Answer the **Riddle Door**'s riddles (chemical or physical change?) to open it, 
 
 | Standard | Where it appears in the game |
 |---|---|
-| **MS-PS1-1** Develop models to describe the atomic composition of simple molecules and extended structures | *Model the molecule* step: students build H₂O, Fe₂O₃ and CaCO₃ from atoms (CPK-colored ball model, with a distractor atom). Formulas with brackets, like Ba(OH)₂, are explained when you pick them up. |
+| **MS-PS1-1** Develop models to describe the atomic composition of simple molecules and extended structures | *Model the molecule* step: students build H₂O, Fe₂O₃ and CaCO₃ from atoms (CPK-colored balls, with a distractor atom). When the count is right, the lab shows the substance's **real 3D shape** as a turning ball-and-stick model: water bent at 104.5°, one unit of the rust (hematite) crystal with two iron atoms sharing three oxygens, and one unit of chalk with its flat carbonate triangle next to a calcium atom. The two crystals are explained as extended structures. Formulas with brackets, like Ba(OH)₂, are explained when you find them. |
 | **MS-PS1-2** Analyze and interpret data on the properties of substances before and after they interact to determine if a chemical reaction has occurred | *Observe* step: gas bubbles, a blinding light, a temperature drop and a solid precipitate as evidence of new substances. Plus the **Riddle Door**: 4 right answers to random chemical-vs-physical change scenarios (a wrong answer brings a different scenario). |
-| **MS-PS1-5** Develop and use a model to describe how the total number of atoms does not change in a chemical reaction and thus mass is conserved | *Balance the equation* step for every reaction, with a live atom-count table (reactants vs. products), and a question on why an open cup loses mass when CO₂ escapes. |
+| **MS-PS1-5** Develop and use a model to describe how the total number of atoms does not change in a chemical reaction and thus mass is conserved | *Choosing the reactants* at each cauldron: from the products' formula, students rule out decoys whose atoms aren't in the products. *Balance the equation* step for every reaction, with a live atom-count table (reactants vs. products), and a question on why an open cup loses mass when CO₂ escapes. |
 | **MS-PS1-6** Undertake a design project to construct, test, and modify a device that either releases or absorbs thermal energy by chemical processes | *Thermal energy* step: an animated thermometer shows the temperature change and students classify it as exothermic or endothermic. Then they *use* the energy: exothermic potions melt ice, an endothermic one freezes water. The heat potion is the real hand-warmer reaction, and the frost potion is a classic classroom demonstration that freezes a wet flask to the table. |
 
 Every lab screen shows its standard code in the corner. Wrong answers explain the idea and let the student try again. Nothing is "game over": falling into a chasm or the freezing water just puts you back on solid ground.
@@ -86,7 +103,9 @@ It's best to have students open the game once before class over good Wi-Fi, so t
 
 ## For teachers: changing the content
 
-All chemistry content (substances, potions, reactions, questions, riddles and the "wrong potion" explanations) lives in **`scripts/game_state.gd`**. You can reword facts or add riddles without touching the rest of the code.
+All chemistry content (substances, potions, reactions and their decoys, questions, riddles, the "wrong potion" explanations, and the real 3D shapes in `SHAPES`) lives in **`scripts/game_state.gd`**. You can reword facts or add riddles without touching the rest of the code. A shape is a list of atoms with positions in ångströms and a list of bonds; the tests check that its atoms match its formula.
+
+What's hidden in each chest, cupboard, crate and barrel is `STASHES` in **`scripts/level_data.gd`**, and which reaction each room's cauldron makes is `CAULDRONS`. To swap a decoy, change it in the reaction's `"decoys"` list (it needs an entry in `ITEMS`, and an element that isn't in the products) and in `STASHES`; the tests check that the two agree.
 
 The castle layout is text in **`scripts/level_data.gd`**: one character per 2 m × 2 m cell, with a legend at the top of the file.
 

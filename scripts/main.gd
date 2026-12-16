@@ -25,6 +25,7 @@ var dam: IceDam
 var vent: SteamVent
 var gates: Array = []          # iron gates out of the dark zones
 var fire_steps: Array = []     # the stone pillars in the Ember Steps
+var stashes: Array = []        # chests, cupboards, crates and barrels with ingredients inside
 var _burned := 0.0             # a burning stone just threw the apprentice off
 var _moat_of := {}             # Vector2i -> Moat
 var _won := false
@@ -169,7 +170,7 @@ func _spawn_player() -> void:
 	ui.touch.player = player
 	GameState.start_time_msec = Time.get_ticks_msec()
 	_started = true
-	ui.show_toast("Find the hydrogen (H₂) and oxygen (O₂) flasks, then brew at the cauldron.")
+	ui.show_toast("The cauldron here makes water, H₂O. Search the chests, cupboards, crates and barrels: which ingredients have the atoms to make it?")
 
 
 func _process(delta: float) -> void:
@@ -342,6 +343,15 @@ func _update_darkness(delta: float) -> void:
 
 # ================================================================ objects
 
+## Where the cauldron in a room stands (free-standing containers face it).
+func _cauldron_in(room: String) -> Vector3:
+	for r in level.rows:
+		for c in level.cols:
+			if level.objects[r][c] == "L" and level.room_of(Vector2i(c, r)) == room:
+				return level.cell_pos(c, r)
+	return Vector3.ZERO
+
+
 ## Is the doorway at (c, r) part of an east-west corridor?
 func _along_x(c: int, r: int) -> bool:
 	return not level.is_wall(c - 1, r) and not level.is_wall(c + 1, r)
@@ -359,16 +369,21 @@ func _place_objects() -> void:
 		for c in level.cols:
 			var o: String = level.objects[r][c]
 			var pos := level.cell_pos(c, r)
-			if GameState.PICKUP_CHARS.has(o):
-				var p := Pickup.new()
-				add_child(p)
-				p.global_position = pos
-				p.setup(GameState.PICKUP_CHARS[o])
+			if Stash.NAMES.has(o):
+				var spec: Array = LevelData.STASHES[Vector2i(c, r)]
+				var st := Stash.new()
+				add_child(st)
+				st.global_position = pos
+				var room := level.room_of(Vector2i(c, r))
+				st.setup(o, spec[0], LevelData.CAULDRONS.get(room, ""),
+					spec[1] if spec.size() > 1 else level.wall_side(c, r), _cauldron_in(room))
+				stashes.append(st)
 			elif o == "L":
 				var k := Cauldron.new()
 				add_child(k)
 				k.global_position = pos
-				k.use_requested.connect(func(): ui.open_lab())
+				k.setup(LevelData.CAULDRONS.get(level.room_of(Vector2i(c, r)), ""))
+				k.use_requested.connect(func(): ui.open_lab(k.reaction_id))
 			elif GameState.GATES.has(o):
 				var g := Gate.new()
 				add_child(g)
