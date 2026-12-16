@@ -111,7 +111,17 @@ Only the animation packs the game uses (General, MovementBasic and Simulation) g
 
 **Keeping the Dark Mine smooth.** In a web browser the graphics card has to build a new shader the first time something is drawn in a new way, and on an iPad that can freeze the game for a few seconds. So walking into the dark doesn't switch the lamps elsewhere off or turn the glow effect off (either one would make every wall need new shaders): the lamps are dimmed to zero brightness and the glow fades to nothing instead (`_update_darkness` in `scripts/main.gd`).
 
-Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the camera to look at the target, rides the flying books, dodges the rams and weights, puts out the Ember Steps and checks each puzzle, including that you can't jump past a burning stone and that a wrong riddle answer brings a different riddle. It also checks that no piece of furniture, cauldron or brazier can be used as a step up to a high ledge to skip a puzzle:
+**A smooth start.** The same shader building used to stall the first minute of play. Now, while the title screen is up, a hidden camera looks around every room once with the Mage in view (`_warm_up` in `scripts/main.gd`), so the shaders are ready before the student presses Begin.
+
+**Keeping every frame light.** Things that matter on an iPad:
+
+- Fire, smoke and sparkle particles use small low-poly bits (`Models.particles`, `Models.dot` and `Models.ring` in `scripts/models.gd`). Godot's default sphere has over 4,000 triangles, and a fire draws it once per particle.
+- Only the stone walls, the moving platforms and the Mage cast the moon's shadow, and the moon uses 2 shadow maps instead of 4. Every shadow caster is drawn again for each shadow map.
+- On big, sharp screens the 3D scene is drawn at no more than about 1.3 million pixels and stretched to fit; the menus stay sharp (`_fit_3d_resolution`).
+
+**The camera.** The camera only bumps into the castle's walls, floors and ceiling and the closed doors and gates (collision layer `Level.CAMERA_LAYER`), not furniture or moving things. When a wall comes between it and the Mage it moves in at once, then glides back out. Bookcases and market stalls, tall enough for the camera to pass through or skim over, dissolve when it comes close (`Models.near_faded`).
+
+Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the camera to look at the target, rides the flying books, dodges the rams and weights, puts out the Ember Steps and checks each puzzle, including that you can't jump past a burning stone and that a wrong riddle answer brings a different riddle. It walks about with the on-screen stick and checks the camera never jumps. It also checks that no piece of furniture, cauldron or brazier can be used as a step up to a high ledge to skip a puzzle:
 
 ```bash
 godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn

@@ -31,16 +31,14 @@ func _dress() -> void:
 	_flask = Models.flask(color, 2.0)
 	_flask.scale = Vector3.ONE * 0.8
 	add_child(_flask)
-	var trail := CPUParticles3D.new()
+	var trail := Models.particles()
 	trail.amount = 24
 	trail.lifetime = 0.4
 	trail.local_coords = false
 	trail.gravity = Vector3(0, 1, 0)
 	trail.initial_velocity_min = 0.1
 	trail.initial_velocity_max = 0.4
-	trail.mesh = SphereMesh.new()
-	(trail.mesh as SphereMesh).radius = 0.05
-	(trail.mesh as SphereMesh).height = 0.1
+	trail.mesh = Models.dot(0.05)
 	trail.material_override = Models.mat(color, 2.5, 0.8)
 	trail.scale_amount_curve = _fade_curve()
 	add_child(trail)
@@ -86,7 +84,7 @@ func _burst(point: Vector3, normal: Vector3, collider: Object) -> void:
 	global_position = point
 	_flask.visible = false
 	var color: Color = GameState.POTIONS[kind]["color"]
-	var splash := CPUParticles3D.new()
+	var splash := Models.particles()
 	splash.one_shot = true
 	splash.explosiveness = 0.95
 	splash.amount = 40
@@ -96,9 +94,7 @@ func _burst(point: Vector3, normal: Vector3, collider: Object) -> void:
 	splash.initial_velocity_min = 2.0
 	splash.initial_velocity_max = 4.5
 	splash.gravity = Vector3(0, -9, 0)
-	splash.mesh = SphereMesh.new()
-	(splash.mesh as SphereMesh).radius = 0.06
-	(splash.mesh as SphereMesh).height = 0.12
+	splash.mesh = Models.dot(0.06)
 	splash.material_override = Models.mat(color, 2.0, 0.9)
 	splash.scale_amount_curve = _fade_curve()
 	add_child(splash)

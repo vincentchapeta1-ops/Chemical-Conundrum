@@ -76,7 +76,7 @@ static func _disc(p: CPUParticles3D, radius: float) -> void:
 
 
 func _fire_particles() -> CPUParticles3D:
-	var f := CPUParticles3D.new()
+	var f := Models.particles()
 	f.amount = 56
 	f.lifetime = 0.6
 	f.position.y = 0.1
@@ -112,7 +112,7 @@ func _fire_particles() -> CPUParticles3D:
 
 
 func _spark_particles() -> CPUParticles3D:
-	var s := CPUParticles3D.new()
+	var s := Models.particles()
 	s.amount = 12
 	s.lifetime = 1.6
 	s.position.y = 0.4
@@ -164,7 +164,7 @@ func _go_out(puff: bool) -> void:
 	_coals.albedo_color = Color(0.22, 0.21, 0.2)
 	_coals.emission_enabled = false
 	if puff:
-		var steam := CPUParticles3D.new()
+		var steam := Models.particles()
 		steam.one_shot = true
 		steam.explosiveness = 0.8
 		steam.amount = 40
@@ -178,9 +178,7 @@ func _go_out(puff: bool) -> void:
 		steam.initial_velocity_max = 2.5
 		steam.scale_amount_min = 2.0
 		steam.scale_amount_max = 3.5
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.15
-		mesh.height = 0.3
+		var mesh := Models.dot(0.15)
 		steam.mesh = mesh
 		steam.material_override = Models.mat(Color(0.92, 0.92, 0.97), 0.3, 0.55)
 		add_child(steam)

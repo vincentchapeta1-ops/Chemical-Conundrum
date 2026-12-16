@@ -48,7 +48,7 @@ func _ready() -> void:
 	_core.scale = Vector3(1, 0.6 if not low else 0.35, 1)
 	_core.visible = false
 	add_child(_core)
-	_flame = CPUParticles3D.new()
+	_flame = Models.particles()
 	_flame.amount = 26
 	_flame.lifetime = 0.7
 	_flame.emitting = false
@@ -60,9 +60,7 @@ func _ready() -> void:
 	_flame.gravity = Vector3.ZERO
 	_flame.initial_velocity_min = 1.2
 	_flame.initial_velocity_max = 2.0
-	_flame.mesh = SphereMesh.new()
-	(_flame.mesh as SphereMesh).radius = 0.12
-	(_flame.mesh as SphereMesh).height = 0.24
+	_flame.mesh = Models.dot(0.12)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true

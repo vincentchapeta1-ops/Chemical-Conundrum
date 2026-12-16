@@ -30,9 +30,7 @@ func setup(key: String) -> void:
 
 	# Glowing pedestal ring so pickups are easy to spot.
 	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.45
-	tm.outer_radius = 0.55
+	var tm := Models.ring(0.45, 0.55)
 	ring.mesh = tm
 	ring.material_override = Models.mat(color, 2.0)
 	ring.position.y = 0.03

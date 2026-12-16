@@ -13,6 +13,7 @@ const KITS := {
 
 static var _scenes := {}
 static var _parts := {}
+static var _near_faded := {}   # "mesh id|fade" -> its copy that dissolves close to the camera
 static var _furniture_mats := {}
 
 
@@ -149,6 +150,31 @@ static func _collect(node: Node, xf: Transform3D, out: Array) -> void:
 		_collect(c, t, out)
 
 
+## A copy of `mesh` that dissolves, in a fine dither pattern, close to the
+## camera: gone nearer than `fade.x` metres, solid beyond `fade.y`. The camera
+## doesn't bump into furniture (that flung it about), so it can end up inside
+## a bookcase or just over the roof of a market stall; this way they don't
+## fill the screen. Only for a few models: a material that can dissolve is
+## slower to draw on an iPad.
+static func near_faded(mesh: Mesh, fade: Vector2) -> Mesh:
+	var key := "%d|%s" % [mesh.get_instance_id(), fade]
+	if _near_faded.has(key):
+		return _near_faded[key]
+	var out := mesh
+	if mesh is ArrayMesh:
+		out = mesh.duplicate()
+		for i in out.get_surface_count():
+			var m := out.surface_get_material(i) as BaseMaterial3D
+			if m:
+				m = m.duplicate()
+				m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+				m.distance_fade_min_distance = fade.x
+				m.distance_fade_max_distance = fade.y
+				(out as ArrayMesh).surface_set_material(i, m)
+	_near_faded[key] = out
+	return out
+
+
 static func aabb(model: String) -> AABB:
 	var box := AABB()
 	var first := true
@@ -237,6 +263,36 @@ static func cylinder(radius: float, height: float, material: Material, pos := Ve
 	return mesh_node(c, material, pos)
 
 
+## A particle system for flames, sparks, dust and steam. Particles never cast
+## shadows: the moon's shadow pass would draw every one of them again.
+static func particles() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## A small, cheap sphere for particles. Every particle draws the whole mesh,
+## and Godot's default sphere (4,224 triangles) times a hundred flames came to
+## millions of triangles a frame, far too many for an iPad.
+static func dot(radius: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = radius
+	s.height = radius * 2.0
+	s.radial_segments = 8
+	s.rings = 4
+	return s
+
+
+## A ring (Godot's default torus has 4,096 triangles; this has 384).
+static func ring(inner: float, outer: float) -> TorusMesh:
+	var t := TorusMesh.new()
+	t.inner_radius = inner
+	t.outer_radius = outer
+	t.rings = 24
+	t.ring_segments = 8
+	return t
+
+
 static func sphere(radius: float, material: Material, pos := Vector3.ZERO) -> MeshInstance3D:
 	var s := SphereMesh.new()
 	s.radius = radius
@@ -265,6 +321,14 @@ class Batch:
 	const CHUNK := 16.0   # metres
 	var _xforms := {}     # "model|look|chunk" -> [model, look, Array[Transform3D], Array[Color]]
 	var looks := {}       # look -> Material
+	## The models that cast the moon's shadow (all of them if empty). Each
+	## caster is drawn again for every shadow split, so only the big pieces
+	## whose shadows you'd notice should be on this list.
+	var casters := {}
+	## Tall models the camera can pass through or right over: model -> the
+	## distances from the camera (metres) between which they dissolve (see
+	## Models.near_faded).
+	var fade_near := {}
 
 	func add(model: String, xf: Transform3D, look := "", color := Color.WHITE) -> void:
 		var ck := Vector2i(floori(xf.origin.x / CHUNK), floori(xf.origin.z / CHUNK))
@@ -285,7 +349,7 @@ class Batch:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.use_colors = tinted
-				mm.mesh = part[0]
+				mm.mesh = Models.near_faded(part[0], fade_near[model]) if fade_near.has(model) else part[0]
 				mm.instance_count = list.size()
 				for i in list.size():
 					mm.set_instance_transform(i, list[i] * part[1])
@@ -296,5 +360,6 @@ class Batch:
 				mmi.multimesh = mm
 				if looks.has(look):
 					mmi.material_override = looks[look]
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var cast := shadows and (casters.is_empty() or casters.has(model))
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				parent.add_child(mmi)

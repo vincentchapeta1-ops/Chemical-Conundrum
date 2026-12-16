@@ -45,7 +45,7 @@ func setup() -> void:
 
 
 func _make_steam() -> CPUParticles3D:
-	var s := CPUParticles3D.new()
+	var s := Models.particles()
 	s.emitting = false
 	s.amount = 90
 	s.lifetime = 2.2
@@ -60,9 +60,7 @@ func _make_steam() -> CPUParticles3D:
 	s.scale_amount_min = 2.0
 	s.scale_amount_max = 4.0
 	s.position.y = 0.8
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.25
-	mesh.height = 0.5
+	var mesh := Models.dot(0.25)
 	s.mesh = mesh
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

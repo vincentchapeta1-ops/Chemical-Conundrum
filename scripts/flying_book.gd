@@ -72,9 +72,7 @@ func setup(a: Vector3, b: Vector3, seconds: float, phase_frac: float, index: int
 		half.add_child(Models.box(Vector3(0.06, 0.07, SIZE.z), gold, Vector3(side * (SIZE.x / 2.0 - 0.03), -0.09, 0)))
 		# A gold rune on the cover (on top once the book is turned over).
 		var rune := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.22
-		tm.outer_radius = 0.28
+		var tm := Models.ring(0.22, 0.28)
 		rune.mesh = tm
 		rune.material_override = gold
 		rune.position = Vector3(side * SIZE.x / 4.0, -0.14, 0)

@@ -5,6 +5,10 @@ extends Node3D
 
 const CELL := 2.0
 const BLOCK_H := 2.0           # one stone block (Retro "wall" scaled x2)
+## Collision layer of the castle itself (walls, floors, ceiling, and closed
+## doors and gates) but not its furniture or anything that moves: what the
+## camera bumps into.
+const CAMERA_LAYER := 4
 const TOP := 10.0              # height of the castle walls and ceiling
 const DOOR_H := 4.0            # stone arch over a doorway
 const HIGH_DOOR_H := 9.0       # ...and over a high doorway
@@ -119,7 +123,8 @@ var objects: Array[String] = LevelData.OBJECTS
 var rows := 0
 var cols := 0
 var _batch := Models.Batch.new()
-var _body: StaticBody3D
+var _body: StaticBody3D       # walls, floors and ceiling
+var _props: StaticBody3D      # the solid furniture (you bump into it; the camera doesn't)
 var decor_cells := {}          # Vector2i -> true: cells with solid furniture
 var prop_shapes: Array[CollisionShape3D] = []   # the solid furniture's boxes (tests check none is a step up to a ledge)
 var ram_slots := {}            # Vector2i -> true: wall cells with a slot a stone ram (E) slides out of
@@ -132,7 +137,11 @@ func build() -> void:
 	cols = terrain[0].length()
 	_body = StaticBody3D.new()
 	_body.name = "Castle"
+	_body.collision_layer = 1 | CAMERA_LAYER
 	add_child(_body)
+	_props = StaticBody3D.new()
+	_props.name = "Furniture"
+	add_child(_props)
 	_batch.looks["deep"] = Models.textured("cobblestone", Color(0.3, 0.3, 0.36))
 	_batch.looks["rock"] = Models.mat(Color(0.56, 0.54, 0.52))
 	_batch.looks["wood"] = Models.textured("planks", Color(0.8, 0.62, 0.48))
@@ -148,6 +157,13 @@ func build() -> void:
 	_build_blocks()
 	_build_ceiling()
 	_build_decor()
+	# Only the stone walls cast the moon's shadows across the floors: the
+	# furniture, books and bottles stand against them, in their shadow anyway.
+	_batch.casters = {BLOCK: true, WINDOW: true}
+	# The camera doesn't bump into furniture. Looking up, it can pass through
+	# a bookcase, and it can skim right over a market stall's roof (which is
+	# about as high as the camera), so those dissolve close up.
+	_batch.fade_near = {DECOR["K"][0]: Vector2(0.3, 1.3), DECOR["A"][0]: Vector2(1.2, 2.8)}
 	_batch.build(self)
 
 
@@ -599,7 +615,7 @@ func _place_decor(info: Array, c: int, r: int, slide := 0.0, turn := 0.0) -> Tra
 		shape.size = Vector3(minf(size.x, CELL), size.y, minf(size.z, CELL))
 		cs.shape = shape
 		cs.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, size.y / 2.0, 0))
-		_body.add_child(cs)
+		_props.add_child(cs)
 		prop_shapes.append(cs)
 	return xf
 

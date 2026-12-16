@@ -347,6 +347,7 @@ func _run() -> void:
 	await _chemistry_checks()
 	_decor_checks()
 	_skip_checks()
+	_speed_checks()
 	await _workshop()
 	await _great_hall()
 	await _forge_and_mine()
@@ -395,6 +396,50 @@ func _decor_checks() -> void:
 	# Everything on a bookcase shelf stays inside the bookcase.
 	var shelves: Array = Level._shelves("furniture/bookcaseClosedWide")
 	check(shelves.size() == 3, "found the 3 shelves inside the wide bookcase")
+
+
+## What keeps the game quick on a school iPad.
+func _speed_checks() -> void:
+	var heavy := []
+	var shadows := 0
+	for n in main.find_children("*", "CPUParticles3D", true, false):
+		var ps := n as CPUParticles3D
+		# Every particle draws the whole mesh, even one not alive yet.
+		if ps.mesh and ps.mesh.get_faces().size() / 3 > 300:
+			heavy.append(ps.get_parent().name)
+		if ps.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			shadows += 1
+	check(heavy.is_empty(), "particles are small low-poly bits, not 4,000-triangle spheres %s" % [heavy])
+	check(shadows == 0, "particles don't cast the moon's shadow (%d do)" % shadows)
+	var casters := 0
+	for n in lv.find_children("*", "GeometryInstance3D", true, false):
+		if (n as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			casters += 1
+	check(lv._batch.casters.has(Level.BLOCK) and not lv._batch.casters.has("gen/book"),
+		"only the walls cast the moon's shadow, not every book and bottle (%d things in the castle do)" % casters)
+
+
+## Walk about the Workshop with the on-screen stick: past the bookcases the
+## camera used to snap in to the Mage's head and fling back out again.
+func _camera_walk() -> void:
+	await _place(4, 30, 0.0)
+	var worst := 0.0
+	var behind_wall := 0
+	for stick: Vector2 in [Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0), Vector2(0, 1), Vector2(0.7, -0.7)]:
+		player.touch_move = stick
+		var last := player.camera.global_position
+		for i in 90:
+			await _frames(1)
+			var cam := player.camera.global_position
+			worst = maxf(worst, cam.distance_to(last))
+			last = cam
+			var q := PhysicsRayQueryParameters3D.create(player.cam_pivot.global_position, cam, Level.CAMERA_LAYER)
+			if not player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				behind_wall += 1
+		player.touch_move = Vector2.ZERO
+		await _frames(20)
+	check(worst < 0.6, "walking with the stick, the camera glides along: never jumps (worst %.2f m in a frame)" % worst)
+	check(behind_wall == 0, "...and it never ends up behind a wall (%d frames)" % behind_wall)
 
 
 ## The furthest you can get sideways in one go and land `rise` metres higher:
@@ -524,6 +569,7 @@ func _workshop() -> void:
 	await _place(2, 26)
 	await _place(7, 31)
 	check(GameState.has_item("H2") and GameState.has_item("O2"), "picked up H2 and O2 by walking onto them")
+	await _camera_walk()
 
 	ui.open_lab()
 	ui._selected = ["H2"]

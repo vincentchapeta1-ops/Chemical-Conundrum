@@ -40,16 +40,20 @@ var _glow: OmniLight3D         # a faint glow around the apprentice in the dark
 var _chalk: Array = []
 var _flares: Array = []        # [[point, seconds left], ...]
 var _t := 0.0
+var _warm_cam: Camera3D        # shows the castle to the GPU behind the title screen
 
 
 func _ready() -> void:
 	GameState.reset()
+	_fit_3d_resolution()
+	get_viewport().size_changed.connect(_fit_3d_resolution)
 	_build_environment()
 	level = Level.new()
 	level.name = "Level"
 	add_child(level)
 	level.build()
 	_place_objects()
+	_trim_shadow_casters()
 
 	ui = GameUI.new()
 	add_child(ui)
@@ -57,9 +61,96 @@ func _ready() -> void:
 	ui.start_requested.connect(_spawn_player)
 	ui.throw_requested.connect(throw_potion)
 	ui.show_intro()
+	_warm_up()
+
+
+## The moon's shadow pass draws every shadow caster again, and on an iPad
+## that was most of the cost of a frame. So apart from the stone walls (see
+## Level), only the things you jump on or dodge cast a shadow: it shows where
+## they are. The apprentice's own Mage model casts one too.
+func _trim_shadow_casters() -> void:
+	for g: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if g.get_parent() == level and g is MultiMeshInstance3D:
+			continue    # the castle itself: Level chose its casters
+		var n: Node = g
+		while n != self and not (n is FlyingBook or n is Pusher or n is Pendulum):
+			n = n.get_parent()
+		if n == self:
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The 3D view is drawn with at most about this many pixels, then stretched to
+## fill the screen (the text and buttons stay sharp). An iPad's screen has
+## three or four times as many, and lighting every one of them every frame
+## made the game slow there.
+const MAX_3D_PIXELS := 1.3e6
+
+
+func _fit_3d_resolution() -> void:
+	var vp := get_viewport()
+	var pixels := float(vp.size.x) * float(vp.size.y)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = clampf(sqrt(MAX_3D_PIXELS / maxf(pixels, 1.0)), 0.5, 1.0)
+
+
+## Places to look from while the title screen is up: [cell, facing].
+## The Workshop first, where the game starts, then a view of every room.
+const WARM_UP_VIEWS := [
+	[Vector2i(4, 29), 0.0], [Vector2i(4, 29), 180.0], [Vector2i(4, 26), 90.0], [Vector2i(4, 26), 270.0],
+	[Vector2i(8, 21), 270.0], [Vector2i(8, 21), 90.0], [Vector2i(4, 15), 0.0], [Vector2i(13, 13), 90.0],
+	[Vector2i(19, 20), 0.0], [Vector2i(19, 20), 180.0], [Vector2i(20, 14), 0.0], [Vector2i(18, 6), 270.0],
+	[Vector2i(33, 5), 90.0], [Vector2i(33, 5), 270.0], [Vector2i(44, 4), 0.0], [Vector2i(44, 4), 180.0],
+	[Vector2i(46, 19), 140.0], [Vector2i(34, 24), 90.0], [Vector2i(34, 24), 0.0], [Vector2i(26, 24), 90.0],
+]
+
+
+## The first time the browser draws each kind of surface it has to build a
+## shader for it, and on an iPad that froze the game for seconds when you
+## pressed Begin, then kept it stuttering for the first minute as new rooms
+## came into view. So while the title screen is up (and fully covers the
+## screen), a hidden camera looks around every room once, with a Mage in
+## front of it like the player's, to get all of that out of the way. Then the
+## castle shows dimly behind the title. Pressing Begin early just stops it.
+func _warm_up() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame   # let the title screen show first
+	if _started:
+		return
+	ui.dim.color.a = 1.0
+	_warm_cam = Camera3D.new()
+	_warm_cam.fov = 65
+	add_child(_warm_cam)
+	_warm_cam.make_current()
+	var mage := Apprentice.new()
+	add_child(mage)
+	mage.build()
+	for v: Array in WARM_UP_VIEWS:
+		if _started:
+			break
+		var at := level.cell_pos(v[0].x, v[0].y)
+		var fwd := Vector3(-sin(deg_to_rad(v[1])), 0, -cos(deg_to_rad(v[1])))
+		mage.global_position = at
+		mage.rotation.y = deg_to_rad(v[1]) + PI
+		_warm_cam.global_position = at + Vector3(0, 3.2, 0) - fwd * 5.0
+		_warm_cam.look_at(at + fwd * 6.0 + Vector3(0, 1.0, 0))
+		await get_tree().process_frame
+		await get_tree().process_frame
+	mage.queue_free()
+	if _started:
+		return
+	# Done: the Workshop, where the game starts, dimly behind the title.
+	var start: Vector2i = level.object_cells("P")[0]
+	var p := level.cell_pos(start.x, start.y)
+	_warm_cam.global_position = p + Vector3(0, 3.4, 5.0)
+	_warm_cam.look_at(p + Vector3(0, 1.5, -6.0))
+	create_tween().tween_property(ui.dim, "color:a", 0.6, 1.0)
 
 
 func _spawn_player() -> void:
+	if _warm_cam:
+		_warm_cam.queue_free()
+		_warm_cam = null
+	ui.dim.color.a = 0.6
 	player = Player.new()
 	player.name = "Player"
 	add_child(player)
@@ -189,6 +280,9 @@ func _build_environment() -> void:
 	moon.shadow_bias = 0.3            # no striped "shadow acne" on the thin floor tiles
 	moon.shadow_normal_bias = 3.0
 	moon.directional_shadow_max_distance = 40.0
+	# Two shadow maps instead of four: each one draws the walls again, and
+	# side by side the shadows look the same.
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(moon)
 
 
@@ -386,7 +480,7 @@ func _ember_pit(rect: Rect2i, crust: Material) -> void:
 	var glow := Models.box(Vector3(size.x, 0.05, size.z), crust, mid)
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(glow)
-	var embers := CPUParticles3D.new()
+	var embers := Models.particles()
 	embers.amount = maxi(12, rect.get_area() / 2)
 	embers.lifetime = 3.5
 	embers.position = mid + Vector3(0, 0.3, 0)
@@ -586,7 +680,7 @@ func _on_potion_landed(kind: String, point: Vector3, normal: Vector3, collider: 
 
 
 func _splash(p: Vector3) -> void:
-	var s := CPUParticles3D.new()
+	var s := Models.particles()
 	s.one_shot = true
 	s.explosiveness = 0.9
 	s.amount = 30
@@ -596,9 +690,7 @@ func _splash(p: Vector3) -> void:
 	s.initial_velocity_min = 2.5
 	s.initial_velocity_max = 4.5
 	s.gravity = Vector3(0, -12, 0)
-	s.mesh = SphereMesh.new()
-	(s.mesh as SphereMesh).radius = 0.08
-	(s.mesh as SphereMesh).height = 0.16
+	s.mesh = Models.dot(0.08)
 	s.material_override = Models.mat(Color(0.6, 0.8, 1.0), 0.5, 0.8)
 	add_child(s)
 	s.global_position = p
@@ -621,7 +713,7 @@ func _flare_flash(p: Vector3) -> void:
 	var core := Models.sphere(0.13, Models.mat(Color(1, 1, 0.95), 8.0), Vector3(0, 0.12, 0))
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(core)
-	var sparks := CPUParticles3D.new()
+	var sparks := Models.particles()
 	sparks.amount = 40
 	sparks.lifetime = 0.6
 	sparks.position.y = 0.12
@@ -630,9 +722,7 @@ func _flare_flash(p: Vector3) -> void:
 	sparks.initial_velocity_min = 1.5
 	sparks.initial_velocity_max = 3.5
 	sparks.gravity = Vector3(0, -6, 0)
-	sparks.mesh = SphereMesh.new()
-	(sparks.mesh as SphereMesh).radius = 0.03
-	(sparks.mesh as SphereMesh).height = 0.06
+	sparks.mesh = Models.dot(0.03)
 	sparks.material_override = Models.mat(Color(1, 0.98, 0.85), 6.0)
 	holder.add_child(sparks)
 	var tw := create_tween()

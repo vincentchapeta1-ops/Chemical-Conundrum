@@ -21,7 +21,7 @@ func setup(d: Vector2i) -> void:
 	for x in [-1.0, 1.0]:
 		add_child(Models.box(Vector3(0.2, 3.8, 0.3), wood, Vector3(x * 0.95, 1.9, -0.9)))
 	add_child(Models.box(Vector3(2.1, 0.25, 0.3), wood, Vector3(0, 3.8, -0.9)))
-	var rays := CPUParticles3D.new()
+	var rays := Models.particles()
 	rays.amount = 20
 	rays.lifetime = 2.0
 	rays.position = Vector3(0, 1.8, -0.8)
@@ -32,9 +32,7 @@ func setup(d: Vector2i) -> void:
 	rays.gravity = Vector3.ZERO
 	rays.initial_velocity_min = 0.3
 	rays.initial_velocity_max = 0.7
-	rays.mesh = SphereMesh.new()
-	(rays.mesh as SphereMesh).radius = 0.04
-	(rays.mesh as SphereMesh).height = 0.08
+	rays.mesh = Models.dot(0.04)
 	rays.material_override = Models.mat(Color(1, 0.95, 0.7), 3.0, 0.8)
 	add_child(rays)
 	var light := OmniLight3D.new()

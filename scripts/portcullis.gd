@@ -21,6 +21,7 @@ func setup(along_x: bool, z: DarkZone) -> void:
 		rotation.y = PI / 2.0
 	_make_zone(Vector3(2.0, 3.0, 5.0))
 	_block = _blocker(Vector3(2.0, Level.DOOR_H, 0.4), Vector3(0, Level.DOOR_H / 2.0, 0))
+	_block.collision_layer = 1 | Level.CAMERA_LAYER   # a wall, as far as the camera is concerned
 	var iron := Models.mat(Color(0.17, 0.16, 0.18))
 	iron.metallic = 0.6
 	iron.roughness = 0.5

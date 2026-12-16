@@ -35,9 +35,7 @@ func setup(along_x: bool, top: float, floor_y: float, phase_frac: float) -> void
 	var ball := Models.sphere(BOB_R, iron, Vector3(0, -length, 0))
 	_arm.add_child(ball)
 	var band := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = BOB_R - 0.02
-	tm.outer_radius = BOB_R + 0.07
+	var tm := Models.ring(BOB_R - 0.02, BOB_R + 0.07)
 	band.mesh = tm
 	band.material_override = Models.mat(Color(0.35, 0.26, 0.16))   # a dull bronze band, no glow
 	band.rotation.z = PI / 2.0

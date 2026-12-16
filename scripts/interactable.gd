@@ -51,11 +51,9 @@ func _blocker(size: Vector3, center: Vector3) -> StaticBody3D:
 
 
 func _particles(amount: int, color: Color, size: float) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
+	var p := Models.particles()
 	p.amount = amount
-	var sm := SphereMesh.new()
-	sm.radius = size
-	sm.height = size * 2.0
+	var sm := Models.dot(size)
 	p.mesh = sm
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
