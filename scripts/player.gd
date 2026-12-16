@@ -16,7 +16,7 @@ const CAM_DISTANCE := 5.5
 const CAM_EASE_OUT := 4.0        # how fast the camera moves back out after a wall (1/s)
 const CAM_MARGIN := 0.3          # how close the camera may get to a wall
 const CAM_HEIGHT := 1.95         # camera pivot above the feet (just over the Mage's hat)...
-const CAM_SHOULDER := 0.65       # ...and to the right: the middle of the screen, where potions go, stays clear
+const CAM_SHOULDER := 0.65       # ...and to the right: the hat doesn't hide the middle of the screen
 const CAM_MIN_PITCH := -60.0
 const CAM_MAX_PITCH := 30.0        # looking up (to aim a throw up a wall)
 const FALL_LIMIT := -1.0         # below every floor: fell into a chasm or the water
@@ -106,6 +106,18 @@ func face_point(p: Vector3) -> void:
 ## Flat direction the camera looks along.
 func forward() -> Vector3:
 	return Vector3(-sin(deg_to_rad(yaw)), 0, -cos(deg_to_rad(yaw)))
+
+
+## Flat direction the Mage faces (it turns the way it walks).
+func facing() -> Vector3:
+	return Vector3(sin(look.rotation.y), 0, cos(look.rotation.y))
+
+
+## The way a potion goes when thrown: the way the Mage faces, tilted up or
+## down as far as the camera is (look up to throw higher and farther).
+func aim_dir() -> Vector3:
+	var p := deg_to_rad(pitch)
+	return facing() * cos(p) + Vector3.UP * sin(p)
 
 
 func rotate_camera(dx: float, dy: float) -> void:
@@ -243,8 +255,7 @@ func _cam_room() -> float:
 
 
 ## Where the camera pivots: over the apprentice's right shoulder (pulled in if
-## a wall is in the way). The middle of the screen looks along a line through
-## this point, so that's where a thrown potion goes.
+## a wall is in the way), so the hat doesn't hide the middle of the screen.
 func cam_target() -> Vector3:
 	var head := global_position + Vector3(0, CAM_HEIGHT, 0)
 	var right := Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3.RIGHT

@@ -13,7 +13,7 @@ A 3D educational adventure game made with **Godot 4.4**. You play a young mage, 
 | Choose a potion | 1–5, or click a slot in the pouch | Tap a slot in the pouch |
 | Throw the potion | F | THROW button |
 
-**Aim by looking.** A potion flies toward whatever is in the middle of the screen, so turn the camera to put the target there and throw. The camera sits over the Mage's right shoulder, so the middle of the screen is never hidden behind the hat. There is no aiming ring and nothing locks on: a potion thrown while looking somewhere else lands somewhere else. A potion flies at most about 16 m and can't climb more than about 3 m, so some targets are out of reach until you get closer or higher. Potions refill themselves, so you can throw as many as you like. The wrong potion never breaks anything: the game explains why it didn't work.
+**Aim by facing.** A potion flies the way the Mage faces, so walk or turn toward the target and throw. The camera's tilt sets how far: look down to throw close by, look up to throw higher and farther (the potion heads for the first thing on a line from the Mage's head, straight ahead and tilted like the camera). The Mage winds up with the bottle in its hand, and the bottle flies as the arm whips forward. There is no aiming ring and nothing locks on. A potion flies at most about 16 m and can't climb more than about 3 m, so some targets are out of reach until you get closer or higher. Potions refill themselves, so you can throw as many as you like. The wrong potion never breaks anything: the game explains why it didn't work.
 
 ## Potions and what they do
 
@@ -121,7 +121,7 @@ Only the animation packs the game uses (General, MovementBasic and Simulation) g
 
 **The camera.** The camera only bumps into the castle's walls, floors and ceiling and the closed doors and gates (collision layer `Level.CAMERA_LAYER`), not furniture or moving things. When a wall comes between it and the Mage it moves in at once, then glides back out. Bookcases and market stalls, tall enough for the camera to pass through or skim over, dissolve when it comes close (`Models.near_faded`).
 
-Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the camera to look at the target, rides the flying books, dodges the rams and weights, puts out the Ember Steps and checks each puzzle, including that you can't jump past a burning stone and that a wrong riddle answer brings a different riddle. It walks about with the on-screen stick and checks the camera never jumps. It also checks that no piece of furniture, cauldron or brazier can be used as a step up to a high ledge to skip a puzzle:
+Run the automated play-through. It plays the whole castle with real movement physics, every lab stage and every potion, aims each throw by turning the Mage to face the target and tilting the camera, rides the flying books, dodges the rams and weights, puts out the Ember Steps and checks each puzzle, including that you can't jump past a burning stone and that a wrong riddle answer brings a different riddle. It walks about with the on-screen stick and checks the camera never jumps. It also checks that no piece of furniture, cauldron or brazier can be used as a step up to a high ledge to skip a puzzle:
 
 ```bash
 godot --headless --path . --fixed-fps 60 res://tests/test_runner.tscn

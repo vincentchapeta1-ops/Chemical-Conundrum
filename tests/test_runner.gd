@@ -128,13 +128,42 @@ func _route(cells: Array, double := false) -> bool:
 	return true
 
 
-## Throws a potion where the camera looks.
+## Throws a potion the way the Mage faces. `wait` counts from when the
+## bottle leaves the hand.
 func _throw(kind: String, wait := 100) -> void:
 	GameState.select_potion(kind)
 	main._throw_cd = 0.0
 	player.snap_camera()
 	main.throw_potion()
-	await _frames(wait)
+	await _frames(ceili(Apprentice.release_delay() * 60.0) + 1 + wait)
+
+
+## Throws like _throw and watches the bottle: how many frames of the wind-up
+## it stayed in the hand, how far into the Throw animation the arm was when it
+## flew, and where it flew from (and where the hand was meant to be).
+func _watch_throw(kind: String) -> Dictionary:
+	var t := {"held": 0, "windup": ceili(Apprentice.release_delay() * 60.0), "clip": "", "at": -1.0,
+		"from": Vector3.INF, "hand": main.hand()}
+	var potion: Array = []
+	var on_add := func(c: Node) -> void:
+		if c is Potion and potion.is_empty():
+			potion.append(c)
+			t["clip"] = player.look.anim.current_animation
+			t["at"] = player.look.anim.current_animation_position
+	main.child_entered_tree.connect(on_add)
+	GameState.select_potion(kind)
+	main._throw_cd = 0.0
+	player.snap_camera()
+	main.throw_potion()
+	for i in t["windup"] + 3:
+		await _frames(1)
+		if potion.is_empty() and is_instance_valid(player.look._held):
+			t["held"] += 1
+	main.child_entered_tree.disconnect(on_add)
+	if not potion.is_empty() and is_instance_valid(potion[0]):
+		t["from"] = potion[0].thrown_from
+	await _frames(100)
+	return t
 
 
 func _toast() -> String:
@@ -192,19 +221,20 @@ func _ledges() -> Array:
 	return main._chalk.filter(func(b): return is_instance_valid(b) and b.is_in_group("chalk"))
 
 
-## Looks at a point, like dragging the camera around: the middle of the
-## screen ends up on it (as far as a player can tilt the camera).
+## Lines up a throw at a point, the way a player does: turns the Mage to face
+## it and tilts the camera up or down to it (as far as the camera tilts).
+## Potions fly the way the Mage faces, as high as the camera looks.
 func _face_toward(p: Vector3) -> void:
-	for i in 4:   # the camera sits over the shoulder, which moves as it turns
-		var d := p - player.cam_target()
-		player.yaw = rad_to_deg(atan2(-d.x, -d.z))
-		player.pitch = clampf(rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length())), Player.CAM_MIN_PITCH, Player.CAM_MAX_PITCH)
+	var d := p - (player.global_position + Vector3(0, Player.CAM_HEIGHT, 0))
+	player.look.rotation.y = atan2(d.x, d.z)
+	player.yaw = rad_to_deg(atan2(-d.x, -d.z))
+	player.pitch = clampf(rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length())), Player.CAM_MIN_PITCH, Player.CAM_MAX_PITCH)
 	player.snap_camera()
 	await _frames(2)
 
 
-## Aims the way a player does, by looking at the spot (potions fly where you
-## look). Returns how far from the spot the potion will land.
+## Aims the way a player does (see _face_toward). Returns how far from the
+## spot the potion will land.
 func _aim_at(p: Vector3) -> float:
 	await _face_toward(p)
 	var from: Vector3 = main.hand()
@@ -608,14 +638,24 @@ func _workshop() -> void:
 	check(Models.find_first(look, "MeshInstance3D").name.begins_with("Mage") and look.anim.has_animation("Throw"),
 		"you play as the Mage, with KayKit's animations")
 	check(not main.has_method("auto_target") and not "_marker" in main, "no aim ring, no arc, no lock-on")
-	# Potions don't home in: thrown while looking away, it misses the fire.
+	# Potions don't home in, and go the way the Mage faces, not the camera:
+	# facing away from the fire, with the camera looking at it, they miss.
 	await _place(4, 26, 90.0)
+	var d := fire.global_position - player.global_position
+	player.yaw = rad_to_deg(atan2(-d.x, -d.z))
 	await _throw("water")
-	check(not fire.is_open, "a potion thrown while looking away misses the fire (no lock-on)")
+	check(not fire.is_open, "facing away from the fire (the camera looking right at it), the potion misses: it goes the way the Mage faces")
+	# Facing the fire, with the camera turned well away, they hit.
 	await _place(4, 26, 0.0)
 	await _aim_at(fire.global_position + Vector3(0, 1.3, 0))
-	await _throw("water")
-	check(fire.is_open and GameState.flags.get("fire", 0) >= 1, "look at the fire and throw: the water puts it out")
+	player.yaw += 70.0
+	var t := await _watch_throw("water")
+	check(fire.is_open and GameState.flags.get("fire", 0) >= 1, "face the fire and throw (the camera turned away): the water puts it out")
+	check(t["held"] >= t["windup"] - 1, "the bottle is in the Mage's hand while it winds up (%d of %d frames)" % [t["held"], t["windup"]])
+	check(t["clip"] == "Throw" and absf(t["at"] - Apprentice.THROW_RELEASE) < 0.05,
+		"...and flies as the arm whips forward over the shoulder (%.2f s into the throw; the swing peaks at %.2f)" % [t["at"], Apprentice.THROW_RELEASE])
+	check(t["from"].distance_to(t["hand"]) < 0.15, "...out of the Mage's hand (%.2f m from it)" % t["from"].distance_to(t["hand"]))
+	player.face(0.0)   # the camera back behind the Mage, to walk on through
 	check(GameState.potions.has("water"), "potions refill: water is still in the pouch")
 	await _hold(["move_forward"], 90)
 	check(player.global_position.z < 24 * 2.0, "walk through into the Great Hall (z=%.1f)" % player.global_position.z)
@@ -885,7 +925,7 @@ func _quarry() -> void:
 	var flood := _moat_at(Vector2i(44, 9))
 	check(flood != null and not flood.dry and flood.cells.size() == 28, "the far end of the quarry is flooded")
 
-	# Chalk goes exactly where you look. On the floor it just splats.
+	# Chalk goes exactly where you aim. On the floor it just splats.
 	await _place(44, 3, 180.0)
 	await _aim_at(lv.cell_pos(43, 6))
 	await _throw("stone", 90)
@@ -914,7 +954,7 @@ func _quarry() -> void:
 	await _throw("stone", 90)
 	var ledge: ChalkLedge = main._chalk.back()
 	check(off < 0.5 and is_instance_valid(ledge) and absf(ledge.top() - 2.4) < 0.4,
-		"chalk hardens into a ledge where you looked, on the rough stone (top %.2f m)" % ledge.top())
+		"chalk hardens into a ledge where you aimed, on the rough stone (top %.2f m)" % ledge.top())
 	var r0 := respawns
 	await _place(44, 6, 180.0)
 	await _jump_to_point(Vector3(89.0, 2.4, 21.5))
