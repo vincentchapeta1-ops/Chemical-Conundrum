@@ -13,6 +13,8 @@ const GRAVITY := 25.0
 const JUMP_VELOCITY := 9.5        # apex ≈ 1.8 m (one jump); two jumps ≈ 3.6 m
 const COYOTE_TIME := 0.12
 const CAM_DISTANCE := 5.5
+const CAM_EASE_OUT := 4.0        # how fast the camera moves back out after a wall (1/s)
+const CAM_MARGIN := 0.3          # how close the camera may get to a wall
 const CAM_HEIGHT := 1.95         # camera pivot above the feet (just over the Mage's hat)...
 const CAM_SHOULDER := 0.65       # ...and to the right: the middle of the screen, where potions go, stays clear
 const CAM_MIN_PITCH := -60.0
@@ -21,8 +23,9 @@ const FALL_LIMIT := -1.0         # below every floor: fell into a chasm or the w
 
 var look: Apprentice
 var cam_pivot: Node3D
-var spring: SpringArm3D
 var camera: Camera3D
+var _cam_len := CAM_DISTANCE      # how far behind the pivot the camera is
+var _cam_probe := PhysicsShapeQueryParameters3D.new()   # a ball swept back from the pivot
 var yaw := 0.0
 var pitch := -18.0
 var air_jumps_left := 0
@@ -55,24 +58,23 @@ func _ready() -> void:
 	add_child(look)
 	look.build()
 
-	# Camera rig: pivot (yaw/pitch) -> spring arm -> camera
+	# Camera rig: a pivot (yaw/pitch) with the camera behind it, as far back
+	# as the walls allow (see _cam_room).
 	cam_pivot = Node3D.new()
 	cam_pivot.top_level = true
 	add_child(cam_pivot)
-	spring = SpringArm3D.new()
-	spring.spring_length = CAM_DISTANCE
-	spring.margin = 0.3
 	var probe := SphereShape3D.new()
 	probe.radius = 0.25
-	spring.shape = probe
-	spring.add_excluded_object(get_rid())
-	cam_pivot.add_child(spring)
+	_cam_probe.shape = probe
+	_cam_probe.collision_mask = Level.CAMERA_LAYER
+	_cam_probe.exclude = [get_rid()]
 	camera = Camera3D.new()
 	camera.fov = 65
 	camera.current = true
-	spring.add_child(camera)
+	camera.position.z = CAM_DISTANCE
+	cam_pivot.add_child(camera)
 
-	_fizz = CPUParticles3D.new()
+	_fizz = Models.particles()
 	_fizz.emitting = false
 	_fizz.one_shot = true
 	_fizz.amount = 30
@@ -83,9 +85,7 @@ func _ready() -> void:
 	_fizz.initial_velocity_min = 2
 	_fizz.initial_velocity_max = 4
 	_fizz.gravity = Vector3(0, 2, 0)
-	var sm := SphereMesh.new()
-	sm.radius = 0.05
-	sm.height = 0.1
+	var sm := Models.dot(0.05)
 	_fizz.mesh = sm
 	_fizz.material_override = Models.mat(Color(0.85, 0.95, 1.0), 1.5, 0.8)
 	add_child(_fizz)
@@ -217,6 +217,29 @@ func _process(delta: float) -> void:
 	# Smooth camera follow
 	cam_pivot.global_position = cam_pivot.global_position.lerp(cam_target(), 1.0 - exp(-14.0 * delta))
 	cam_pivot.rotation_degrees = Vector3(pitch, yaw, 0)
+	# Pull in at once when a wall comes between (so it never hides the
+	# apprentice), but ease back out: snapping straight back out, a moment
+	# after snapping in, flung the camera about like a slingshot.
+	var room := _cam_room()
+	if room < _cam_len:
+		_cam_len = room
+	else:
+		_cam_len = lerpf(_cam_len, room, 1.0 - exp(-CAM_EASE_OUT * delta))
+	camera.position = Vector3(0, 0, _cam_len)
+	# Right up against a wall the camera would be inside the Mage's hat.
+	look.visible = _cam_len > 0.8
+
+
+## How far behind the pivot the camera can go before it would touch a wall.
+## Only the castle's walls, floors and ceiling count, and the closed doors and
+## gates (collision layer Level.CAMERA_LAYER). Furniture and moving things
+## don't: next to a bookcase the camera used to snap in to the Mage's head
+## and fling back out again.
+func _cam_room() -> float:
+	_cam_probe.transform = Transform3D(Basis.IDENTITY, cam_pivot.global_position)
+	_cam_probe.motion = cam_pivot.global_basis.z * CAM_DISTANCE
+	var safe := get_world_3d().direct_space_state.cast_motion(_cam_probe)
+	return maxf(CAM_DISTANCE * safe[0] - CAM_MARGIN, 0.0)
 
 
 ## Where the camera pivots: over the apprentice's right shoulder (pulled in if
@@ -260,3 +283,5 @@ func respawn() -> void:
 func snap_camera() -> void:
 	cam_pivot.global_position = cam_target()
 	cam_pivot.rotation_degrees = Vector3(pitch, yaw, 0)
+	_cam_len = _cam_room()
+	camera.position = Vector3(0, 0, _cam_len)

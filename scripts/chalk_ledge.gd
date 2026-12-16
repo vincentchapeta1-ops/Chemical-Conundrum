@@ -45,7 +45,7 @@ func setup(wall_point: Vector3, normal: Vector3, top: float) -> void:
 	var tw := create_tween()
 	tw.tween_property(_mesh, "scale", Vector3(1.05, 1.2, 0.8), 0.3).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_mesh, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var dust := CPUParticles3D.new()
+	var dust := Models.particles()
 	dust.one_shot = true
 	dust.explosiveness = 0.7
 	dust.amount = 30
@@ -58,9 +58,7 @@ func setup(wall_point: Vector3, normal: Vector3, top: float) -> void:
 	dust.initial_velocity_min = 0.5
 	dust.initial_velocity_max = 1.6
 	dust.gravity = Vector3(0, -1, 0)
-	dust.mesh = SphereMesh.new()
-	(dust.mesh as SphereMesh).radius = 0.1
-	(dust.mesh as SphereMesh).height = 0.2
+	dust.mesh = Models.dot(0.1)
 	dust.material_override = Models.mat(Color(0.95, 0.95, 0.9), 0.3, 0.6)
 	add_child(dust)
 	dust.emitting = true

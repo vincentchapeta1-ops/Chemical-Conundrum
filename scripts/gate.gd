@@ -22,6 +22,7 @@ func setup(k: String, along_x: bool) -> void:
 		rotation.y = PI / 2.0
 	_make_zone(Vector3(2.0, 3.0, 6.0))
 	_block = _blocker(Vector3(2.0, Level.DOOR_H, 0.6), Vector3(0, Level.DOOR_H / 2.0, 0))
+	_block.collision_layer = 1 | Level.CAMERA_LAYER   # a wall, as far as the camera is concerned
 	match kind:
 		"F": _build_fire()
 		"I": _build_ice()

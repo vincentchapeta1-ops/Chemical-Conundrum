@@ -27,9 +27,7 @@ func setup(d: Vector2i, cell_centre_x_shift: float) -> void:
 	hole.rotation.x = PI / 2.0
 	add_child(hole)
 	var rim := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 1.25
-	tm.outer_radius = 1.5
+	var tm := Models.ring(1.25, 1.5)
 	rim.mesh = tm
 	rim.material_override = iron
 	rim.rotation.x = PI / 2.0
@@ -50,6 +48,7 @@ func setup(d: Vector2i, cell_centre_x_shift: float) -> void:
 		shard.rotation.z = rng.randf_range(-0.6, 0.6)
 		_ice.add_child(shard)
 	_body = StaticBody3D.new()
+	_body.collision_layer = 1 | Level.CAMERA_LAYER   # a wall, as far as the camera is concerned
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = SIZE
@@ -71,7 +70,7 @@ func setup(d: Vector2i, cell_centre_x_shift: float) -> void:
 
 
 func _make_waterfall() -> CPUParticles3D:
-	var f := CPUParticles3D.new()
+	var f := Models.particles()
 	f.emitting = false
 	f.amount = 160
 	f.lifetime = 1.4
@@ -84,9 +83,7 @@ func _make_waterfall() -> CPUParticles3D:
 	f.gravity = Vector3(0, -14, 0)
 	f.initial_velocity_min = 1.5
 	f.initial_velocity_max = 2.5
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.12
-	mesh.height = 0.24
+	var mesh := Models.dot(0.12)
 	f.mesh = mesh
 	f.scale_amount_min = 1.0
 	f.scale_amount_max = 2.2

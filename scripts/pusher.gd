@@ -50,9 +50,7 @@ func setup(d: Vector2i, phase_s: float) -> void:
 	_rune_mat.metallic = 0.5
 	_rune_mat.roughness = 0.6
 	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.42
-	tm.outer_radius = 0.55
+	var tm := Models.ring(0.42, 0.55)
 	ring.mesh = tm
 	ring.material_override = _rune_mat
 	ring.rotation.x = PI / 2.0
