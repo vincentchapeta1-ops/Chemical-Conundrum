@@ -260,18 +260,54 @@ const PICKUP_CHARS := {
 	"m": "Mg", "y": "Ba(OH)2", "n": "NH4Cl", "c": "CaCl2", "s": "Na2CO3",
 }
 
-## Atom colors (CPK convention) and names for the molecule builder.
+## Atom colors (CPK convention), names, and how big to draw them in the
+## molecule builder (radius in ångströms, scaled down for a ball-and-stick).
 const ATOMS := {
-	"H": {"name": "Hydrogen", "color": Color(0.95, 0.95, 0.95)},
-	"O": {"name": "Oxygen", "color": Color(0.9, 0.15, 0.15)},
-	"C": {"name": "Carbon", "color": Color(0.25, 0.25, 0.25)},
-	"N": {"name": "Nitrogen", "color": Color(0.2, 0.35, 0.95)},
-	"Na": {"name": "Sodium", "color": Color(0.67, 0.36, 0.95)},
-	"Mg": {"name": "Magnesium", "color": Color(0.2, 0.75, 0.2)},
-	"Cl": {"name": "Chlorine", "color": Color(0.2, 0.9, 0.3)},
-	"Ca": {"name": "Calcium", "color": Color(0.3, 0.55, 0.3)},
-	"Fe": {"name": "Iron", "color": Color(0.88, 0.4, 0.2)},
-	"Ba": {"name": "Barium", "color": Color(0.1, 0.65, 0.55)},
+	"H": {"name": "Hydrogen", "color": Color(0.95, 0.95, 0.95), "size": 0.25},
+	"O": {"name": "Oxygen", "color": Color(0.9, 0.15, 0.15), "size": 0.4},
+	"C": {"name": "Carbon", "color": Color(0.25, 0.25, 0.25), "size": 0.38},
+	"N": {"name": "Nitrogen", "color": Color(0.2, 0.35, 0.95), "size": 0.39},
+	"Na": {"name": "Sodium", "color": Color(0.67, 0.36, 0.95), "size": 0.55},
+	"Mg": {"name": "Magnesium", "color": Color(0.2, 0.75, 0.2), "size": 0.5},
+	"Cl": {"name": "Chlorine", "color": Color(0.2, 0.9, 0.3), "size": 0.47},
+	"Ca": {"name": "Calcium", "color": Color(0.3, 0.55, 0.3), "size": 0.58},
+	"Fe": {"name": "Iron", "color": Color(0.88, 0.4, 0.2), "size": 0.52},
+	"Ba": {"name": "Barium", "color": Color(0.1, 0.65, 0.55), "size": 0.65},
+	"K": {"name": "Potassium", "color": Color(0.56, 0.25, 0.83), "size": 0.62},
+	"S": {"name": "Sulfur", "color": Color(1.0, 0.85, 0.2), "size": 0.46},
+	"Cu": {"name": "Copper", "color": Color(0.78, 0.5, 0.2), "size": 0.5},
+}
+
+## The real 3D shape the lab shows once a model has the right atoms. Atom
+## positions are in ångströms (1 Å = 0.1 nanometres), measured from real
+## molecules and crystals. Bonds join two atoms (by their place in the list);
+## "dashed" marks an electric pull between a metal and a group of atoms
+## rather than a bond they share. A formula missing here shows no picture.
+const SHAPES := {
+	# Bent: O-H bonds 0.96 Å, 104.5° apart.
+	"H2O": {
+		"atoms": [["O", Vector3(0, 0, 0)], ["H", Vector3(-0.757, -0.586, 0)], ["H", Vector3(0.757, -0.586, 0)]],
+		"bonds": [[0, 1], [0, 2]],
+		"about": "A water molecule is BENT, like a V. The oxygen atom is in the middle, and the two hydrogen atoms stick out from it at an angle of about 104.5°.",
+	},
+	# Rust (hematite) is a crystal. In it, iron atoms come in pairs 2.9 Å apart
+	# that share a triangle of three oxygen atoms (Fe-O about 2.1 Å).
+	"Fe2O3": {
+		"crystal": true,
+		"atoms": [["Fe", Vector3(-1.45, 0, 0)], ["Fe", Vector3(1.45, 0, 0)],
+			["O", Vector3(0, 0, 1.52)], ["O", Vector3(0, -1.316, -0.76)], ["O", Vector3(0, 1.316, -0.76)]],
+		"bonds": [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4]],
+		"about": "Rust isn't made of separate molecules. It's a CRYSTAL: iron and oxygen atoms packed in a pattern that repeats over and over. This is one unit of it (2 Fe and 3 O) as it sits in the crystal: two iron atoms share a triangle of three oxygen atoms between them.",
+	},
+	# Chalk (calcite) is a crystal too: calcium next to flat carbonate groups
+	# (C-O 1.29 Å, 120° apart).
+	"CaCO3": {
+		"crystal": true,
+		"atoms": [["C", Vector3(0, 0, 0)], ["O", Vector3(-1.29, 0, 0)], ["O", Vector3(0.645, 1.117, 0)],
+			["O", Vector3(0.645, -1.117, 0)], ["Ca", Vector3(2.77, 0, 0)]],
+		"bonds": [[0, 1], [0, 2], [0, 3], [4, 2, "dashed"], [4, 3, "dashed"]],
+		"about": "Chalk is a CRYSTAL too. Each unit is a calcium atom next to a carbonate group: one carbon atom in the middle of three oxygen atoms, in a FLAT triangle. The dashed lines show the electric pull that holds the calcium to the carbonate group.",
+	},
 }
 
 var inventory: Dictionary = {}

@@ -36,7 +36,7 @@ var _coeff_labels: Array = []
 var _atom_grid: GridContainer
 var _feedback: Label
 var _model_counts: Dictionary = {}
-var _model_canvas: Control
+var _model_canvas: MoleculeView
 var _question_queue: Array = []
 var _thermo_value := 20.0
 var _thermo_canvas: Control
@@ -512,8 +512,9 @@ func _stage_header(step_name: String) -> void:
 # ---------------------------------------------------------------- model (MS-PS1-1)
 
 func _show_model() -> void:
-	_stage_header("Model the molecule")
 	var target: String = _reaction["model_target"]
+	var crystal: bool = GameState.SHAPES.get(target, {}).get("crystal", false)
+	_stage_header("Model one unit" if crystal else "Model the molecule")
 	_text("Build a model of ONE unit of %s (%s). Add the right number of each kind of atom." %
 		[GameState.pretty(target), _product_name(target)])
 	var need := GameState.parse_formula(target)
@@ -553,58 +554,24 @@ func _show_model() -> void:
 		minus.pressed.connect(func():
 			_model_counts[el] = max(0, _model_counts[el] - 1)
 			count.text = str(_model_counts[el])
-			_model_canvas.queue_redraw())
+			_model_canvas.show_loose(_model_counts))
 		plus.pressed.connect(func():
 			_model_counts[el] = min(6, _model_counts[el] + 1)
 			count.text = str(_model_counts[el])
-			_model_canvas.queue_redraw())
+			_model_canvas.show_loose(_model_counts))
 		hb.add_child(minus)
 		hb.add_child(count)
 		hb.add_child(plus)
 		col.add_child(hb)
 		row.add_child(col)
-	_model_canvas = Control.new()
-	_model_canvas.custom_minimum_size = Vector2(900, 150)
-	_model_canvas.draw.connect(_draw_model)
+	# Your atoms, not joined up yet: the real shape shows once they're right.
+	_model_canvas = MoleculeView.new()
+	_model_canvas.custom_minimum_size = Vector2(900, 130)
+	_model_canvas.empty_text = "(add atoms to build your model)"
 	modal_box.add_child(_model_canvas)
 	_feedback = _text("", 20, Color(1, 0.75, 0.5))
 	_button_row([["Check model", _check_model], ["Back", _show_lab_select]])
 	_tag("MS-PS1-1  Develop models of the atomic composition of molecules")
-
-
-func _draw_model() -> void:
-	# Ball model: atoms in a cluster, colored by element (CPK colors).
-	var atoms: Array = []
-	for el in _model_counts:
-		for i in _model_counts[el]:
-			atoms.append(el)
-	var center := _model_canvas.size / 2.0
-	var r := 26.0
-	var n := atoms.size()
-	var font := ThemeDB.fallback_font
-	for i in n:
-		var p := center
-		if n > 1:
-			var ang := TAU * i / n - PI / 2.0
-			p += Vector2(cos(ang), sin(ang)) * (r * 1.1 * max(1.0, n / 3.0))
-		if n > 1:
-			_model_canvas.draw_line(center, p, Color(0.8, 0.8, 0.8, 0.6), 6.0)
-	for i in n:
-		var p := center
-		if n > 1:
-			var ang := TAU * i / n - PI / 2.0
-			p += Vector2(cos(ang), sin(ang)) * (r * 1.1 * max(1.0, n / 3.0))
-		var c: Color = GameState.ATOMS[atoms[i]]["color"]
-		_model_canvas.draw_circle(p, r, c)
-		_model_canvas.draw_arc(p, r, 0, TAU, 32, Color(0, 0, 0, 0.6), 2.0, true)
-		var txt: String = atoms[i]
-		var tc := Color.BLACK if c.get_luminance() > 0.5 else Color.WHITE
-		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		_model_canvas.draw_string(font, p + Vector2(-w / 2.0, 8), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tc)
-	if n == 0:
-		var msg := "(add atoms to build your model)"
-		var w := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		_model_canvas.draw_string(font, center + Vector2(-w / 2.0, 6), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.6, 0.6, 0.7))
 
 
 func _check_model() -> void:
@@ -621,10 +588,42 @@ func _check_model() -> void:
 				hint = "Check the %s atoms. The small number after %s tells you how many (no number means 1)." % [GameState.ATOMS[el]["name"].to_lower(), el]
 	if ok:
 		GameState.stats["first_try"] += 1
-		_next_stage()
+		if GameState.SHAPES.has(_reaction["model_target"]):
+			_show_model_shape()
+		else:
+			_next_stage()
 	else:
 		GameState.stats["tries"] += 1
 		_feedback.text = hint
+
+
+## The right atoms: now see how they're really arranged, in 3D.
+func _show_model_shape() -> void:
+	var target: String = _reaction["model_target"]
+	var shape: Dictionary = GameState.SHAPES[target]
+	_stage_header("Its real shape")
+	_text("Right! One %s of %s has %s. Here is how they are really arranged. It turns, so you can see it from every side." %
+		["unit" if shape.get("crystal", false) else "molecule", GameState.pretty(target), _composition(target)]
+		).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var view := MoleculeView.new()
+	view.name = "Shape"
+	view.custom_minimum_size = Vector2(900, 230)
+	modal_box.add_child(view)
+	view.show_shape(shape)
+	_text(shape["about"], 18, Color(0.85, 0.95, 1.0))
+	_button_row([["Continue", _next_stage]])
+	_tag("MS-PS1-1  Develop models of the atomic composition of molecules and extended structures")
+
+
+## "2 hydrogen atoms and 1 oxygen atom"
+func _composition(formula: String) -> String:
+	var parts: Array = []
+	var counts := GameState.parse_formula(formula)
+	for el in counts:
+		parts.append("%d %s atom%s" % [counts[el], GameState.ATOMS[el]["name"].to_lower(), "" if counts[el] == 1 else "s"])
+	if parts.size() == 1:
+		return parts[0]
+	return ", ".join(parts.slice(0, -1)) + " and " + parts[-1]
 
 
 func _product_name(formula: String) -> String:

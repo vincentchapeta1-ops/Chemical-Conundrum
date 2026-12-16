@@ -348,6 +348,7 @@ func _brew(ingredients: Array) -> Dictionary:
 				for el in ui._model_counts:
 					ui._model_counts[el] = int(need.get(el, 0))
 				ui._check_model()
+				_press("Continue")
 			"balance":
 				ui._coeffs = r["answer"].duplicate()
 				ui._check_balance()
@@ -402,6 +403,14 @@ func _chemistry_checks() -> void:
 				check(hot, "%s potion comes from an exothermic reaction" % r["id"])
 			if r.get("potion", "") == "frost":
 				check(not hot, "frost potion comes from an endothermic reaction")
+	for r in GameState.REACTIONS:
+		if r.has("model_target"):
+			check(GameState.SHAPES.has(r["model_target"]), "the lab can show the real shape of %s" % r["model_target"])
+	for f in GameState.SHAPES:
+		var n := {}
+		for a in GameState.SHAPES[f]["atoms"]:
+			n[a[0]] = n.get(a[0], 0) + 1
+		check(n == GameState.parse_formula(f), "the shape of %s has exactly its atoms %s" % [f, n])
 
 
 func _decor_checks() -> void:
@@ -614,7 +623,15 @@ func _workshop() -> void:
 	check(ui._stage_i == 1, "wrong water model (HO) is rejected")
 	ui._model_counts = {"H": 2, "O": 1, "C": 0}
 	ui._check_model()
-	check(ui._stage_i == 2, "correct H2O model moves on to balancing")
+	var shape := ui.modal_box.get_node_or_null("Shape") as MoleculeView
+	check(shape != null and shape._atoms.size() == 3 and shape._bonds.size() == 2,
+		"correct H2O model: the real shape appears, an O with two H bonded to it")
+	var h1: Vector3 = shape._atoms[1][1] - shape._atoms[0][1]
+	var h2: Vector3 = shape._atoms[2][1] - shape._atoms[0][1]
+	check(absf(rad_to_deg(h1.angle_to(h2)) - 104.5) < 1.0 and absf(h1.length() - 0.96) < 0.02,
+		"...bent at 104.5°, not in a line (%.1f°)" % rad_to_deg(h1.angle_to(h2)))
+	_press("Continue")
+	check(ui._stage_i == 2, "...then on to balancing")
 	ui._coeffs = [1, 1, 1]
 	ui._check_balance()
 	check(ui._stage_i == 2, "unbalanced equation rejected")
