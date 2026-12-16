@@ -31,6 +31,32 @@ const ITEMS := {
 		"fact": "Calcium chloride (CaCl₂) dissolves in water to make a clear liquid. It is used to melt ice on roads."},
 	"Na2CO3": {"name": "Washing soda solution", "formula": "Na2CO3", "kind": "flask", "color": Color(0.7, 0.85, 0.95),
 		"fact": "Washing soda (sodium carbonate, Na₂CO₃) dissolves in water to make a clear liquid. It is used to clean laundry."},
+	# Decoys: hidden in the same rooms as the real reactants. Each one has an
+	# element that isn't in that room's products, so it can't be a reactant.
+	"N2": {"name": "Nitrogen gas", "formula": "N2", "kind": "flask", "color": Color(0.6, 0.65, 1.0),
+		"fact": "Nitrogen gas is made of N₂ molecules: 2 nitrogen atoms. About 78% of the air you breathe is nitrogen."},
+	"CO2": {"name": "Carbon dioxide gas", "formula": "CO2", "kind": "flask", "color": Color(0.78, 0.78, 0.85),
+		"fact": "Carbon dioxide (CO₂) has 1 carbon atom and 2 oxygen atoms. You breathe it out, and it makes the bubbles in soda."},
+	"NaCl": {"name": "Table salt", "formula": "NaCl", "kind": "jar", "color": Color(0.98, 0.98, 1.0),
+		"fact": "Table salt is sodium chloride, NaCl: 1 sodium atom for every chlorine atom."},
+	"KNO3": {"name": "Saltpeter", "formula": "KNO3", "kind": "jar", "color": Color(0.95, 0.88, 0.75),
+		"fact": "Saltpeter (potassium nitrate, KNO₃) has 1 K, 1 N and 3 O atoms. It is used in plant fertilizer."},
+	"Cu": {"name": "Copper filings", "formula": "Cu", "kind": "jar", "color": Color(0.85, 0.5, 0.3),
+		"fact": "Copper (Cu) is a reddish metal and a pure element. Electrical wires are made of it."},
+	"S": {"name": "Sulfur", "formula": "S", "kind": "jar", "color": Color(0.95, 0.88, 0.25),
+		"fact": "Sulfur (S) is a yellow element. Alchemists called it brimstone."},
+	"C": {"name": "Charcoal", "formula": "C", "kind": "jar", "color": Color(0.2, 0.2, 0.22),
+		"fact": "Charcoal is almost pure carbon (C). It burns slowly with a red glow, not a bright white light."},
+	"Zn": {"name": "Zinc dust", "formula": "Zn", "kind": "jar", "color": Color(0.7, 0.73, 0.78),
+		"fact": "Zinc (Zn) is a bluish-gray metal and a pure element. A coat of zinc keeps steel nails from rusting."},
+	"NaOH": {"name": "Lye", "formula": "NaOH", "kind": "jar", "color": Color(0.92, 0.95, 1.0),
+		"fact": "Lye (sodium hydroxide, NaOH) has 1 Na, 1 O and 1 H atom. It is used to make soap."},
+	"CuSO4": {"name": "Blue vitriol", "formula": "CuSO4", "kind": "jar", "color": Color(0.25, 0.55, 0.95),
+		"fact": "Blue vitriol (copper sulfate, CuSO₄) makes bright blue crystals. It has 1 Cu, 1 S and 4 O atoms."},
+	"K2CO3": {"name": "Potash solution", "formula": "K2CO3", "kind": "flask", "color": Color(0.85, 0.8, 0.68),
+		"fact": "Potash (potassium carbonate, K₂CO₃) was made from wood ashes. It has 2 K, 1 C and 3 O atoms."},
+	"MgSO4": {"name": "Epsom salt solution", "formula": "MgSO4", "kind": "flask", "color": Color(0.75, 0.95, 0.88),
+		"fact": "Epsom salt (magnesium sulfate, MgSO₄) dissolves in water. It has 1 Mg, 1 S and 4 O atoms."},
 	# Products (named here so the lab can say what they are)
 	"H2O": {"name": "Water", "formula": "H2O", "kind": "flask", "color": Color(0.3, 0.6, 1.0),
 		"fact": "Each water molecule has 2 hydrogen atoms bonded to 1 oxygen atom."},
@@ -62,6 +88,11 @@ const POTIONS := {
 const POTION_ORDER := ["water", "heat", "flare", "frost", "stone"]
 
 # ------------------------------------------------------------------ Reactions
+## Each room's cauldron makes one reaction's products (LevelData.CAULDRONS).
+## The student has to work out, from the products' formulas, which substances
+## in the satchel are the reactants. "decoys" are hidden in the same room: each
+## has an element that isn't in the products, so it can't be a reactant
+## (atoms are conserved).
 ## Each reaction runs a list of lab "stages":
 ##   model   – MS-PS1-1  build one molecule of `model_target` from atoms
 ##   balance – MS-PS1-5  conserve atoms by choosing coefficients
@@ -72,6 +103,7 @@ const REACTIONS := [
 	{
 		"id": "water", "title": "Making water", "type": "Synthesis",
 		"reactants": ["H2", "O2"], "products": ["H2O"], "answer": [2, 1, 2],
+		"decoys": ["N2", "CO2"],
 		"stages": ["model", "balance", "energy"],
 		"model_target": "H2O",
 		"temp": [20, 95],
@@ -81,6 +113,7 @@ const REACTIONS := [
 	{
 		"id": "fizz", "title": "Baking soda + vinegar", "type": "Gas-forming",
 		"reactants": ["NaHCO3", "CH3COOH"], "products": ["NaCH3COO", "H2O", "CO2"], "answer": [1, 1, 1, 1, 1],
+		"decoys": ["NaCl", "KNO3"],
 		"stages": ["observe", "balance", "energy"],
 		"questions": ["fizz_evidence", "fizz_mass"],
 		"temp": [20, 14],
@@ -90,6 +123,7 @@ const REACTIONS := [
 	{
 		"id": "heat", "title": "Heat potion (rusting iron)", "type": "Synthesis (oxidation)",
 		"reactants": ["Fe", "O2"], "products": ["Fe2O3"], "answer": [4, 3, 2],
+		"decoys": ["Cu", "S"],
 		"stages": ["model", "balance", "energy"],
 		"model_target": "Fe2O3",
 		"temp": [20, 60],
@@ -99,6 +133,7 @@ const REACTIONS := [
 	{
 		"id": "flare", "title": "Flare potion (burning magnesium)", "type": "Synthesis (combustion)",
 		"reactants": ["Mg", "O2"], "products": ["MgO"], "answer": [2, 1, 2],
+		"decoys": ["C", "Zn"],
 		"stages": ["observe", "balance", "energy"],
 		"questions": ["flare_evidence"],
 		"temp": [20, 3000],
@@ -108,6 +143,7 @@ const REACTIONS := [
 	{
 		"id": "frost", "title": "Frost potion (an ice-cold reaction)", "type": "Double replacement",
 		"reactants": ["Ba(OH)2", "NH4Cl"], "products": ["BaCl2", "NH3", "H2O"], "answer": [1, 2, 1, 2, 2],
+		"decoys": ["NaOH", "CuSO4"],
 		"stages": ["observe", "balance", "energy"],
 		"questions": ["frost_evidence"],
 		"temp": [20, -20],
@@ -117,6 +153,7 @@ const REACTIONS := [
 	{
 		"id": "stone", "title": "Chalk potion (a precipitate)", "type": "Double replacement",
 		"reactants": ["CaCl2", "Na2CO3"], "products": ["CaCO3", "NaCl"], "answer": [1, 1, 1, 2],
+		"decoys": ["K2CO3", "MgSO4"],
 		"stages": ["observe", "model", "balance"],
 		"questions": ["stone_evidence"],
 		"model_target": "CaCO3",
@@ -255,23 +292,55 @@ const WRONG := {
 	},
 }
 
-const PICKUP_CHARS := {
-	"h": "H2", "o": "O2", "b": "NaHCO3", "v": "CH3COOH", "i": "Fe",
-	"m": "Mg", "y": "Ba(OH)2", "n": "NH4Cl", "c": "CaCl2", "s": "Na2CO3",
+## Atom colors (CPK convention), names, and how big to draw them in the
+## molecule builder (radius in ångströms, scaled down for a ball-and-stick).
+const ATOMS := {
+	"H": {"name": "Hydrogen", "color": Color(0.95, 0.95, 0.95), "size": 0.25},
+	"O": {"name": "Oxygen", "color": Color(0.9, 0.15, 0.15), "size": 0.4},
+	"C": {"name": "Carbon", "color": Color(0.25, 0.25, 0.25), "size": 0.38},
+	"N": {"name": "Nitrogen", "color": Color(0.2, 0.35, 0.95), "size": 0.39},
+	"Na": {"name": "Sodium", "color": Color(0.67, 0.36, 0.95), "size": 0.55},
+	"Mg": {"name": "Magnesium", "color": Color(0.2, 0.75, 0.2), "size": 0.5},
+	"Cl": {"name": "Chlorine", "color": Color(0.2, 0.9, 0.3), "size": 0.47},
+	"Ca": {"name": "Calcium", "color": Color(0.3, 0.55, 0.3), "size": 0.58},
+	"Fe": {"name": "Iron", "color": Color(0.88, 0.4, 0.2), "size": 0.52},
+	"Ba": {"name": "Barium", "color": Color(0.1, 0.65, 0.55), "size": 0.65},
+	"K": {"name": "Potassium", "color": Color(0.56, 0.25, 0.83), "size": 0.62},
+	"S": {"name": "Sulfur", "color": Color(1.0, 0.85, 0.2), "size": 0.46},
+	"Cu": {"name": "Copper", "color": Color(0.78, 0.5, 0.2), "size": 0.5},
+	"Zn": {"name": "Zinc", "color": Color(0.49, 0.5, 0.69), "size": 0.48},
 }
 
-## Atom colors (CPK convention) and names for the molecule builder.
-const ATOMS := {
-	"H": {"name": "Hydrogen", "color": Color(0.95, 0.95, 0.95)},
-	"O": {"name": "Oxygen", "color": Color(0.9, 0.15, 0.15)},
-	"C": {"name": "Carbon", "color": Color(0.25, 0.25, 0.25)},
-	"N": {"name": "Nitrogen", "color": Color(0.2, 0.35, 0.95)},
-	"Na": {"name": "Sodium", "color": Color(0.67, 0.36, 0.95)},
-	"Mg": {"name": "Magnesium", "color": Color(0.2, 0.75, 0.2)},
-	"Cl": {"name": "Chlorine", "color": Color(0.2, 0.9, 0.3)},
-	"Ca": {"name": "Calcium", "color": Color(0.3, 0.55, 0.3)},
-	"Fe": {"name": "Iron", "color": Color(0.88, 0.4, 0.2)},
-	"Ba": {"name": "Barium", "color": Color(0.1, 0.65, 0.55)},
+## The real 3D shape the lab shows once a model has the right atoms. Atom
+## positions are in ångströms (1 Å = 0.1 nanometres), measured from real
+## molecules and crystals. Bonds join two atoms (by their place in the list);
+## "dashed" marks an electric pull between a metal and a group of atoms
+## rather than a bond they share. A formula missing here shows no picture.
+const SHAPES := {
+	# Bent: O-H bonds 0.96 Å, 104.5° apart.
+	"H2O": {
+		"atoms": [["O", Vector3(0, 0, 0)], ["H", Vector3(-0.757, -0.586, 0)], ["H", Vector3(0.757, -0.586, 0)]],
+		"bonds": [[0, 1], [0, 2]],
+		"about": "A water molecule is BENT, like a V. The oxygen atom is in the middle, and the two hydrogen atoms stick out from it at an angle of about 104.5°.",
+	},
+	# Rust (hematite) is a crystal. In it, iron atoms come in pairs 2.9 Å apart
+	# that share a triangle of three oxygen atoms (Fe-O about 2.1 Å).
+	"Fe2O3": {
+		"crystal": true,
+		"atoms": [["Fe", Vector3(-1.45, 0, 0)], ["Fe", Vector3(1.45, 0, 0)],
+			["O", Vector3(0, 0, 1.52)], ["O", Vector3(0, -1.316, -0.76)], ["O", Vector3(0, 1.316, -0.76)]],
+		"bonds": [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4]],
+		"about": "Rust isn't made of separate molecules. It's a CRYSTAL: iron and oxygen atoms packed in a pattern that repeats over and over. This is one unit of it (2 Fe and 3 O) as it sits in the crystal: two iron atoms share a triangle of three oxygen atoms between them.",
+	},
+	# Chalk (calcite) is a crystal too: calcium next to flat carbonate groups
+	# (C-O 1.29 Å, 120° apart).
+	"CaCO3": {
+		"crystal": true,
+		"atoms": [["C", Vector3(0, 0, 0)], ["O", Vector3(-1.29, 0, 0)], ["O", Vector3(0.645, 1.117, 0)],
+			["O", Vector3(0.645, -1.117, 0)], ["Ca", Vector3(2.77, 0, 0)]],
+		"bonds": [[0, 1], [0, 2], [0, 3], [4, 2, "dashed"], [4, 3, "dashed"]],
+		"about": "Chalk is a CRYSTAL too. Each unit is a calcium atom next to a carbonate group: one carbon atom in the middle of three oxygen atoms, in a FLAT triangle. The dashed lines show the electric pull that holds the calcium to the carbonate group.",
+	},
 }
 
 var inventory: Dictionary = {}
@@ -428,15 +497,33 @@ static func pretty(formula: String) -> String:
 	return out
 
 
-func find_reaction(selected: Array) -> Dictionary:
-	var sel := selected.duplicate()
-	sel.sort()
+func reaction_by_id(id: String) -> Dictionary:
 	for r in REACTIONS:
-		var re: Array = r["reactants"].duplicate()
-		re.sort()
-		if re == sel:
+		if r["id"] == id:
 			return r
 	return {}
+
+
+## Every element in a list of substances (keys or formulas): {"H": true, ...}
+func elements_of(keys: Array) -> Dictionary:
+	var out := {}
+	for k in keys:
+		for el in parse_formula(species_formula(k)):
+			out[el] = true
+	return out
+
+
+## "nitrogen (N)", "potassium (K) and nitrogen (N)"
+func element_list(els: Array) -> String:
+	var parts: Array = els.map(func(el): return "%s (%s)" % [ATOMS[el]["name"].to_lower() if ATOMS.has(el) else el, el])
+	if parts.size() <= 1:
+		return "".join(parts)
+	return ", ".join(parts.slice(0, -1)) + " and " + parts[-1]
+
+
+## "H₂O", "NaCH₃COO + H₂O + CO₂"
+func products_text(r: Dictionary) -> String:
+	return " + ".join(r["products"].map(func(k): return pretty(species_formula(k))))
 
 
 func reaction_for_potion(id: String) -> Dictionary:

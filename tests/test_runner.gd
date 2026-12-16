@@ -52,6 +52,42 @@ func _place(c: int, r: int, yaw := 0.0) -> void:
 	await _frames(15)
 
 
+## Walks up to a chest, cupboard, crate or barrel and searches it (the E key).
+## Returns whether its prompt was the one on screen.
+func _search(st: Stash) -> bool:
+	var fwd: Vector3 = st.global_transform.basis.z
+	player.global_position = st.global_position + fwd * (st.half + 0.45) + Vector3(0, 0.1, 0)
+	player.velocity = Vector3.ZERO
+	var d := st.global_position - player.global_position
+	player.face(rad_to_deg(atan2(-d.x, -d.z)))
+	await _frames(10)
+	var shown: bool = main._current_interactable() == st and ui.prompt_label.text.contains("Search the %s" % st.kind)
+	Input.action_press("interact")
+	await _frames(2)
+	Input.action_release("interact")
+	await _frames(3)
+	return shown and st.opened
+
+
+func _stashes_in(room: String) -> Array:
+	return main.stashes.filter(func(st): return lv.room_at(st.global_position) == room)
+
+
+## Searches every container in a room; checks the prompts and what was found.
+func _search_room(room: String, skip := "") -> void:
+	var ok := true
+	var found := []
+	for st: Stash in _stashes_in(room):
+		if st.item_key == skip:
+			continue
+		ok = await _search(st) and ok
+		found.append(st.item_key)
+	var r := GameState.reaction_by_id(LevelData.CAULDRONS[room])
+	var all_there := found.all(func(k): return GameState.has_item(k))
+	check(ok and all_there and found.size() == r["reactants"].size() + r["decoys"].size() - (1 if skip else 0),
+		"searched the %s: %s" % [room, ", ".join(found)])
+
+
 ## Holds move keys for `frames`.
 func _hold(actions: Array, frames: int) -> void:
 	for a in actions:
@@ -175,6 +211,16 @@ func _press(prefix: String) -> bool:
 	if b and b.is_visible_in_tree() and not b.disabled:
 		b.pressed.emit()
 		return true
+	return false
+
+
+## Is there a label in `n` whose text contains `part`?
+func _find_label(n: Node, part: String) -> bool:
+	if n is Label and (n as Label).text.contains(part):
+		return true
+	for c in n.get_children():
+		if _find_label(c, part):
+			return true
 	return false
 
 
@@ -330,8 +376,8 @@ func _freeze_line(moat: Moat, shore: Vector2i, last: Vector2i) -> void:
 
 
 ## Runs a full reaction in the lab UI, answering every stage correctly.
-func _brew(ingredients: Array) -> Dictionary:
-	ui.open_lab()
+func _brew(id: String, ingredients: Array) -> Dictionary:
+	ui.open_lab(id)
 	ui._selected = ingredients.duplicate()
 	ui._on_mix()
 	var r: Dictionary = ui._reaction
@@ -348,6 +394,7 @@ func _brew(ingredients: Array) -> Dictionary:
 				for el in ui._model_counts:
 					ui._model_counts[el] = int(need.get(el, 0))
 				ui._check_model()
+				_press("Continue")
 			"balance":
 				ui._coeffs = r["answer"].duplicate()
 				ui._check_balance()
@@ -402,6 +449,47 @@ func _chemistry_checks() -> void:
 				check(hot, "%s potion comes from an exothermic reaction" % r["id"])
 			if r.get("potion", "") == "frost":
 				check(not hot, "frost potion comes from an endothermic reaction")
+	for r in GameState.REACTIONS:
+		var prod := GameState.elements_of(r["products"])
+		check(GameState.elements_of(r["reactants"]) == prod and ui.mix_problem(r, r["reactants"]) == "",
+			"%s: the reactants bring exactly the kinds of atoms in the products" % r["id"])
+		var decoys: Array = r.get("decoys", [])
+		var bad := decoys.filter(func(k): return not GameState.ITEMS.has(k) \
+			or GameState.elements_of([k]).keys().all(func(el): return prod.has(el)) \
+			or ui.mix_problem(r, [r["reactants"][0], k]) == "")
+		check(decoys.size() >= 2 and bad.is_empty(),
+			"%s: %s are decoys, each with an element that isn't in %s" % [r["id"], ", ".join(decoys), GameState.products_text(r)])
+	# The containers: every one in the map says what's in it, and each brewing
+	# room hides its reaction's reactants and decoys, nothing else.
+	var in_room := {}
+	var marked := 0
+	for row in lv.rows:
+		for col in lv.cols:
+			if Stash.NAMES.has(lv.objects[row][col]):
+				marked += 1
+	for cell: Vector2i in LevelData.STASHES:
+		check(Stash.NAMES.has(lv.objects[cell.y][cell.x]), "there's a container at %s" % cell)
+		var room := lv.room_of(cell)
+		in_room[room] = in_room.get(room, []) + [LevelData.STASHES[cell][0]]
+	check(marked == LevelData.STASHES.size(), "every container in the map has something in it (%d)" % marked)
+	for room in LevelData.CAULDRONS:
+		var r := GameState.reaction_by_id(LevelData.CAULDRONS[room])
+		var want: Array = r["reactants"] + r["decoys"]
+		var have: Array = in_room.get(room, [])
+		want.sort()
+		have.sort()
+		check(have == want, "%s: hidden in its containers: %s" % [room, ", ".join(have)])
+	for n in main.find_children("*", "Cauldron", true, false):
+		var k: Cauldron = n
+		check(k.reaction_id == LevelData.CAULDRONS.get(lv.room_at(k.global_position), "?"), "the cauldron in the %s makes %s" % [lv.room_at(k.global_position), k.reaction_id])
+	for r in GameState.REACTIONS:
+		if r.has("model_target"):
+			check(GameState.SHAPES.has(r["model_target"]), "the lab can show the real shape of %s" % r["model_target"])
+	for f in GameState.SHAPES:
+		var n := {}
+		for a in GameState.SHAPES[f]["atoms"]:
+			n[a[0]] = n.get(a[0], 0) + 1
+		check(n == GameState.parse_formula(f), "the shape of %s has exactly its atoms %s" % [f, n])
 
 
 func _decor_checks() -> void:
@@ -555,6 +643,9 @@ func _skip_checks() -> void:
 	for n in main.find_children("*", "Cauldron", true, false):
 		var o: Vector3 = n.global_position
 		steps.append([Rect2(o.x - 0.65, o.z - 0.65, 1.3, 1.3), o.y + 1.2, "cauldron at %s" % lv.cell_at(o)])
+	for st: Stash in main.stashes:
+		var o := st.global_position
+		steps.append([Rect2(o.x - st.half, o.z - st.half, st.half * 2.0, st.half * 2.0), o.y + st.top, "%s at %s" % [st.kind, lv.cell_at(o)]])
 	var bad := []
 	var tallest := 0.0
 	for st in steps:
@@ -596,25 +687,67 @@ func _workshop() -> void:
 	main.throw_potion()
 	check(GameState.stats["throws"] == 0 and _toast().contains("empty"), "nothing to throw before brewing a potion")
 
-	await _place(2, 26)
-	await _place(7, 31)
-	check(GameState.has_item("H2") and GameState.has_item("O2"), "picked up H2 and O2 by walking onto them")
+	var cauldron: Cauldron = main.find_children("*", "Cauldron", true, false).filter(
+		func(k): return lv.room_at(k.global_position) == "Alchemist's Workshop")[0]
+	check(cauldron.reaction_id == "water" and cauldron._label.text.contains("H₂O"),
+		"the Workshop's cauldron makes water, and says so: %s" % cauldron._label.text.replace("\n", " / "))
+	ui.open_lab("water")
+	check(_find_label(ui.modal_box, "Makes:  H₂O") and _find_label(ui.modal_box, "satchel is empty"),
+		"at the cauldron: it makes H₂O, and the satchel is empty")
+	ui.close_modal()
+	var stashes := _stashes_in("Alchemist's Workshop")
+	var kinds := stashes.map(func(st): return st.kind)
+	kinds.sort()
+	check(kinds == ["barrel", "chest", "crate", "cupboard"], "the Workshop has a chest, a cupboard, a crate and a barrel: %s" % [kinds])
+	var chest: Stash = stashes.filter(func(st): return st.kind == "chest")[0]
+	var lid: Node3D = chest._movers[0][0]
+	var shut := lid.transform
+	check(not chest._item.visible and not GameState.has_item(chest.item_key), "what's in the chest is hidden until you search it")
+	check(await _search(chest), "walk up to the chest: \"Search the chest\", press E")
+	await _frames(50)
+	check(not lid.transform.is_equal_approx(shut) and chest._item.visible and chest._label.visible
+		and chest._label.text == GameState.pretty(GameState.item_formula(chest.item_key)),
+		"the lid swings open and the %s floats up out of it, with its formula" % chest.item_key)
+	check(GameState.has_item(chest.item_key) and _toast().contains("chest"), "...and goes into the satchel (%s)" % _toast().get_slice("\n", 0))
+	await _frames(120)
+	check(not chest._item.visible and not lid.transform.is_equal_approx(shut) and not chest.is_in_group("interactable"),
+		"the chest stays open and can't be searched again")
+	await _search_room("Alchemist's Workshop", chest.item_key)
+	check(GameState.inventory.size() == 4, "four things found, but water needs only two of them: %s" % [GameState.inventory.keys()])
 	await _camera_walk()
 
-	ui.open_lab()
+	var water := GameState.reaction_by_id("water")
+	ui.open_lab("water")
 	ui._selected = ["H2"]
 	ui._on_mix()
-	check(ui._reaction.is_empty(), "one ingredient alone does not react")
+	check(ui._reaction.is_empty() and ui._feedback.text.contains("at least two"), "one ingredient alone does not react")
+	ui._selected = ["H2", "N2"]
+	ui._on_mix()
+	check(ui._reaction.is_empty() and ui._feedback.text.contains("nitrogen (N)") and ui._feedback.text.contains("H₂O"),
+		"N₂ can't make water: %s" % ui._feedback.text)
+	ui._selected = ["O2", "CO2", "H2"]
+	ui._on_mix()
+	check(ui._reaction.is_empty() and ui._feedback.text.contains("carbon (C)"), "...nor can CO₂: %s" % ui._feedback.text)
+	var missing := ui.mix_problem(water, ["H2", "H2"])
+	check(missing.contains("oxygen (O)") and missing.contains("appear"), "without O₂ there's no oxygen to make H₂O: %s" % missing)
 	ui.close_modal()
-	ui.open_lab()
-	ui._selected = ["H2", "O2"]
+	ui.open_lab("water")
+	ui._selected = ["O2", "H2"]
 	ui._on_mix()
 	ui._model_counts = {"H": 1, "O": 1, "C": 0}
 	ui._check_model()
 	check(ui._stage_i == 1, "wrong water model (HO) is rejected")
 	ui._model_counts = {"H": 2, "O": 1, "C": 0}
 	ui._check_model()
-	check(ui._stage_i == 2, "correct H2O model moves on to balancing")
+	var shape := ui.modal_box.get_node_or_null("Shape") as MoleculeView
+	check(shape != null and shape._atoms.size() == 3 and shape._bonds.size() == 2,
+		"correct H2O model: the real shape appears, an O with two H bonded to it")
+	var h1: Vector3 = shape._atoms[1][1] - shape._atoms[0][1]
+	var h2: Vector3 = shape._atoms[2][1] - shape._atoms[0][1]
+	check(absf(rad_to_deg(h1.angle_to(h2)) - 104.5) < 1.0 and absf(h1.length() - 0.96) < 0.02,
+		"...bent at 104.5°, not in a line (%.1f°)" % rad_to_deg(h1.angle_to(h2)))
+	_press("Continue")
+	check(ui._stage_i == 2, "...then on to balancing")
 	ui._coeffs = [1, 1, 1]
 	ui._check_balance()
 	check(ui._stage_i == 2, "unbalanced equation rejected")
@@ -630,6 +763,8 @@ func _workshop() -> void:
 	_press("Continue")
 	check("water" in GameState.potions and GameState.selected_potion == "water", "the water potion goes into the tool pouch")
 	check(not GameState.has_item("H2") and not GameState.has_item("O2"), "reactants are used up")
+	check(GameState.inventory.is_empty() and _find_label(ui.modal_box, "N₂ and CO₂ you didn't need"),
+		"the decoys are left by the cauldron: the satchel is empty again")
 	_press("Continue")
 	await _frames(3)
 	check(ui.pouch.visible and not GameState.ui_open, "the tool pouch shows on screen")
@@ -664,17 +799,29 @@ func _workshop() -> void:
 
 
 func _great_hall() -> void:
-	await _place(3, 21)
-	await _place(12, 22)
-	check(GameState.has_item("NaHCO3") and GameState.has_item("CH3COOH"), "picked up baking soda and vinegar")
+	await _search_room("Great Hall", "KNO3")
+	ui.open_lab("fizz")
+	ui._selected = ["NaHCO3", "NaCl"]
+	ui._on_mix()
+	check(ui._reaction.is_empty() and ui._feedback.text.contains("chlorine (Cl)") and ui._feedback.text.contains("the products"),
+		"salt can't go into the fizz: %s" % ui._feedback.text)
+	ui.close_modal()
 	await _place(2, 17, 0.0)
 	var r0 := respawns
 	await _jump_to(Vector2i(2, 15), false)
 	check(not _on(Vector2i(2, 15), 2.5) and respawns > r0, "one jump cannot reach the first pillar: you fall into the chasm")
 
-	var r := await _brew(["NaHCO3", "CH3COOH"])
+	var r := await _brew("fizz", ["NaHCO3", "CH3COOH"])
 	check(r.get("id", "") == "fizz" and GameState.has_ability("double_jump"), "the fizz reaction gives Fizz Boots (double jump)")
 	check(GameState.potions == ["water"], "Fizz Boots are worn, not thrown")
+	check(GameState.inventory.is_empty(), "the salt is left behind too")
+	var saltpeter: Stash = _stashes_in("Great Hall").filter(func(st): return st.item_key == "KNO3")[0]
+	await _search(saltpeter)
+	check(not GameState.has_item("KNO3") and _toast().contains("already brewed"),
+		"a container searched after brewing: you see what's in it, and leave it (%s)" % _toast())
+	ui.open_lab("fizz")
+	check(_find_label(ui.modal_box, "already brewed"), "the Great Hall's cauldron is done with")
+	ui.close_modal()
 
 	# The Broken Stair: a pillar, then two flying books.
 	var lift: FlyingBook = main.books[0]
@@ -683,11 +830,12 @@ func _great_hall() -> void:
 	var b := lift.global_position
 	var flap: float = lift._left.rotation.z
 	var spreads: Array[float] = []
-	for f in 45:
+	var rocked := 0.0
+	for f in 140:     # a whole fan-out and back (about 2.1 s)
 		spreads.append(lift.page_spread())
+		rocked = maxf(rocked, absf(lift._left.rotation.z - flap))
 		await get_tree().physics_frame
-	check(glide.global_position.distance_to(a) + lift.global_position.distance_to(b) > 0.3 \
-		and absf(lift._left.rotation.z - flap) > 0.01,
+	check(glide.global_position.distance_to(a) + lift.global_position.distance_to(b) > 0.3 and rocked > 0.01,
 		"the flying books move, their covers rocking a little at the spine")
 	var under := true
 	for pg: Node3D in lift._pages:
@@ -719,10 +867,8 @@ func _great_hall() -> void:
 	await _jump_to(Vector2i(10, 12))
 	check(_on(Vector2i(10, 12), 5.0), "from the gliding book, jump to the gallery (y=%.2f)" % player.global_position.y)
 
-	await _place(11, 12)
-	await _place(12, 13)
-	check(GameState.has_item("Fe") and GameState.has_item("O2"), "picked up iron filings and oxygen in the gallery")
-	r = await _brew(["Fe", "O2"])
+	await _search_room("The Broken Stair")
+	r = await _brew("heat", ["Fe", "O2"])
 	check(r.get("id", "") == "heat" and "heat" in GameState.potions, "rusting iron (4Fe + 3O2 -> 2Fe2O3) makes the Heat Potion")
 	await _place(13, 16, 180.0)
 	await _walk_to(Vector2i(13, 17))
@@ -745,10 +891,8 @@ func _great_hall() -> void:
 
 
 func _forge_and_mine() -> void:
-	await _place(18, 22)
-	await _place(22, 18)
-	check(GameState.has_item("Mg") and GameState.has_item("O2"), "picked up magnesium and oxygen")
-	var r := await _brew(["Mg", "O2"])
+	await _search_room("Forge")
+	var r := await _brew("flare", ["Mg", "O2"])
 	check(r.get("id", "") == "flare" and "flare" in GameState.potions, "burning magnesium makes the Flare Potion")
 
 	var mine := _zone("Dark Mine")
@@ -863,7 +1007,10 @@ func _forge_and_mine() -> void:
 
 
 func _cistern() -> void:
-	await _place(31, 3)
+	var store: Stash = _stashes_in("Frozen Cistern").filter(func(st): return lv.cell_at(st.global_position) == Vector2i(31, 9))[0]
+	for st: Stash in _stashes_in("Frozen Cistern"):
+		if st != store:
+			check(await _search(st), "search the %s in the cistern: %s" % [st.kind, st.item_key])
 	# The Ba(OH)2 is in a storeroom on fire: water from the Workshop puts it out.
 	var store_fire := _gate_at(32, 8)
 	check(store_fire != null and store_fire.kind == "F", "a wall of fire blocks the cistern's storeroom")
@@ -875,8 +1022,10 @@ func _cistern() -> void:
 	await _throw("water")
 	check(store_fire.is_open and GameState.flags.get("fire", 0) >= 2, "water puts out the storeroom fire (an earlier potion)")
 	var ok := await _walk_to(Vector2i(32, 9))
-	check(ok and GameState.has_item("Ba(OH)2"), "walk into the storeroom and pick up barium hydroxide")
-	var r := await _brew(["Ba(OH)2", "NH4Cl"])
+	check(ok and not store.opened, "walk into the storeroom: there's a cupboard")
+	ok = await _search(store)
+	check(ok and GameState.has_item("Ba(OH)2"), "search it: barium hydroxide")
+	var r := await _brew("frost", ["Ba(OH)2", "NH4Cl"])
 	check(r.get("id", "") == "frost" and "frost" in GameState.potions, "an endothermic reaction makes the Frost Potion")
 	var r0 := respawns
 	await _place(33, 5, -90.0)
@@ -917,10 +1066,8 @@ func _cistern() -> void:
 
 
 func _quarry() -> void:
-	await _place(45, 3)
-	await _place(41, 4)
-	check(GameState.has_item("CaCl2") and GameState.has_item("Na2CO3"), "picked up calcium chloride and sodium carbonate")
-	var r := await _brew(["CaCl2", "Na2CO3"])
+	await _search_room("Chalk Quarry")
+	var r := await _brew("stone", ["CaCl2", "Na2CO3"])
 	check(r.get("id", "") == "stone" and "stone" in GameState.potions, "two clear liquids make a solid precipitate: the Chalk Potion")
 	var flood := _moat_at(Vector2i(44, 9))
 	check(flood != null and not flood.dry and flood.cells.size() == 28, "the far end of the quarry is flooded")
